@@ -91,6 +91,44 @@ export class PhoneCallRefresher {
     await this.store.save(challenge);
     return challenge;
   }
+
+  /**
+   * Опрос провайдера **без выдачи `verificationToken`** (ADR-0026).
+   *
+   * Нужен внутренним сценариям (подтверждение номера при смене контакта): им важно
+   * только «звонок состоялся», а токен под `change-contact-*` некому предъявлять —
+   * выдача такого токена создавала бы артефакт, который никто не потребляет.
+   * Состояние `verified` фиксируется в `providerStatus`, поэтому `isVerified()`
+   * (признак выданного токена) остаётся `false`.
+   *
+   * Сбой провайдера не ломает поллинг: отдаём последнее известное состояние.
+   */
+  async refreshStatus(challenge: OtpChallenge, now: Date = new Date()): Promise<CallStatus> {
+    const providerCheckId = challenge.providerCheckId;
+    if (!providerCheckId) return challenge.providerStatus ?? 'expired';
+    if (challenge.failureReason !== undefined) return 'failed';
+    if (challenge.providerStatus === 'verified') return 'verified';
+    if (challenge.providerStatus === 'expired') return 'expired';
+
+    let status: CallStatus;
+    try {
+      status = await this.calls.status(providerCheckId);
+    } catch (cause) {
+      challenge.recordProviderCheck(challenge.providerStatus ?? 'pending', now);
+      await this.store.save(challenge);
+      this.logger.warn(`provider status check failed: ${describe(cause)}`);
+      return challenge.providerStatus ?? 'pending';
+    }
+
+    if (status === 'failed') {
+      challenge.markFailed('provider rejected the verification', now);
+    } else {
+      challenge.recordProviderCheck(status, now);
+    }
+
+    await this.store.save(challenge);
+    return status;
+  }
 }
 
 function describe(cause: unknown): string {

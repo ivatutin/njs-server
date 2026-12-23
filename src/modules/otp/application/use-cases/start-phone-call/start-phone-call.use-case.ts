@@ -2,6 +2,10 @@ import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common'
 import { randomUUID } from 'node:crypto';
 import { UseCase } from '@shared/application/use-case.interface';
 import { CONTACT_LOOKUP, ContactLookup } from '@shared/application/contact-lookup.interface';
+import {
+  PHONE_VERIFICATION_POLICY,
+  PhoneVerificationPolicy,
+} from '@shared/application/phone-verification-policy.interface';
 import { ContactAlreadyExistsError } from '@shared/domain/errors/contact-already-exists.error';
 import { OtpChallenge } from '../../../domain/entities/otp-challenge.entity';
 import { OTP_COOLDOWN_SECONDS } from '../../../domain/otp-policy';
@@ -26,7 +30,13 @@ export interface PhoneCallChallengeResult {
   callTo: string;
   expiresAt: string;
   cooldownSeconds: number;
-  otpFallback: true;
+  /**
+   * Есть ли альтернативный канал «код по SMS» (ADR-0026): `false`, когда
+   * `phone.sms` выключен или у канала нет провайдера. Фронт по этому полю решает,
+   * показывать ли кнопку «получить код вместо звонка» — обещать её при выключенном
+   * канале нельзя (запрос всё равно вернёт 403 `VerificationChannelDisabled`).
+   */
+  otpFallback: boolean;
 }
 
 /**
@@ -50,9 +60,15 @@ export class StartPhoneCallUseCase implements UseCase<
     @Inject(CONTACT_LOOKUP) private readonly contacts: ContactLookup,
     @Inject(OTP_CHALLENGE_STORE) private readonly store: OtpChallengeStore,
     @Inject(PHONE_CALL_PROVIDER) private readonly calls: PhoneCallProvider,
+    @Inject(PHONE_VERIFICATION_POLICY) private readonly policy: PhoneVerificationPolicy,
   ) {}
 
   async execute(cmd: StartPhoneCallCommand): Promise<PhoneCallChallengeResult> {
+    // ADR-0026: канал звонка выключен настройкой (`phone.call`) или у него нет
+    // провайдера — отказ до лимитов и до обращения к SMS.ru (платный вызов).
+    await this.policy.assertChannel('call');
+    const { effective } = await this.policy.state();
+
     const decision = await this.rateLimiter.consume({ target: cmd.target, ip: cmd.ip });
     if (!decision.allowed) throw new OtpRateLimitedError(decision.retryAfterSeconds);
 
@@ -85,7 +101,7 @@ export class StartPhoneCallUseCase implements UseCase<
       callTo: started.callTo,
       expiresAt: challenge.expiresAt.toISOString(),
       cooldownSeconds: OTP_COOLDOWN_SECONDS,
-      otpFallback: true,
+      otpFallback: effective.sms,
     };
   }
 }

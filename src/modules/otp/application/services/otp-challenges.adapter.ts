@@ -1,6 +1,15 @@
 import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { OtpChallengeStart, OtpChallenges } from '@shared/application/otp-challenges.interface';
+import {
+  OtpCallChallengeStart,
+  OtpCallStatus,
+  OtpChallengeStart,
+  OtpChallenges,
+} from '@shared/application/otp-challenges.interface';
+import {
+  PHONE_VERIFICATION_POLICY,
+  PhoneVerificationPolicy,
+} from '@shared/application/phone-verification-policy.interface';
 import { OtpChallenge } from '../../domain/entities/otp-challenge.entity';
 import { OtpExpiredError } from '../../domain/errors/otp-expired.error';
 import { OtpInvalidError } from '../../domain/errors/otp-invalid.error';
@@ -14,7 +23,12 @@ import {
 import { EMAIL_SENDER, EmailSender } from '../../domain/ports/email-sender.port';
 import { OTP_HASHER, OtpHasher } from '../../domain/ports/otp-hasher.port';
 import { OTP_RATE_LIMITER, OtpRateLimiter } from '../../domain/ports/otp-rate-limiter.port';
+import {
+  PHONE_CALL_PROVIDER,
+  PhoneCallProvider,
+} from '../../domain/ports/phone-call-provider.port';
 import { SMS_SENDER, SmsSender } from '../../domain/ports/sms-sender.port';
+import { PhoneCallRefresher } from './phone-call-refresher.service';
 
 /**
  * Реализация shared-порта `OTP_CHALLENGES` (ADR-0017 ред. 2): внутренние сценарии
@@ -32,6 +46,9 @@ export class OtpChallengesAdapter implements OtpChallenges {
     @Inject(OTP_HASHER) private readonly hasher: OtpHasher,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
     @Inject(EMAIL_SENDER) private readonly email: EmailSender,
+    @Inject(PHONE_CALL_PROVIDER) private readonly calls: PhoneCallProvider,
+    @Inject(PHONE_VERIFICATION_POLICY) private readonly policy: PhoneVerificationPolicy,
+    private readonly refresher: PhoneCallRefresher,
   ) {}
 
   async start(params: {
@@ -41,6 +58,10 @@ export class OtpChallengesAdapter implements OtpChallenges {
     ip?: string | null;
   }): Promise<OtpChallengeStart> {
     const purpose = this.assertPurpose(params.purpose);
+
+    // ADR-0026: код по SMS — канал, который может быть выключен настройкой.
+    // Email-канал сюда не попадает: у него свой провайдер и свой гейт (503 при отказе).
+    if (params.channel === 'phone') await this.policy.assertChannel('otp');
 
     const decision = await this.rateLimiter.consume({
       target: params.target,
@@ -107,6 +128,89 @@ export class OtpChallengesAdapter implements OtpChallenges {
 
     // Код подтверждён — квота отправок на контакт сбрасывается (ADR-0011, поправка 27.10.2026).
     await this.rateLimiter.reset(challenge.target);
+  }
+
+  /**
+   * Звонковый челлендж для внутреннего сценария (ADR-0026). Повторяет публичный
+   * `/auth/phone/call` по правилам (лимиты, вытеснение на `(target, purpose)`), но
+   * не выдаёт `verificationToken` — проверка идёт через `consumeCall`.
+   */
+  async startCall(params: {
+    target: string;
+    purpose: string;
+    ip?: string | null;
+  }): Promise<OtpCallChallengeStart> {
+    const purpose = this.assertPurpose(params.purpose);
+    await this.policy.assertChannel('call');
+
+    const decision = await this.rateLimiter.consume({
+      target: params.target,
+      ip: params.ip ?? null,
+    });
+    if (!decision.allowed) throw new OtpRateLimitedError(decision.retryAfterSeconds);
+
+    const started = await this.calls.start({ phone: params.target, userIp: params.ip ?? null });
+    if (!started || !started.callTo) {
+      throw new ServiceUnavailableException('Phone verification provider is unavailable');
+    }
+
+    const challenge = OtpChallenge.createCall({
+      id: randomUUID(),
+      channel: 'phone',
+      target: params.target,
+      purpose,
+      providerCheckId: started.providerCheckId,
+      callTo: started.callTo,
+    });
+    await this.store.save(challenge);
+
+    return {
+      challengeId: challenge.id,
+      expiresAt: challenge.expiresAt.toISOString(),
+      callTo: started.callTo,
+    };
+  }
+
+  async pollCall(params: { target: string; purpose: string }): Promise<OtpCallStatus> {
+    const purpose = this.assertPurpose(params.purpose);
+    const challenge = await this.activeCallChallenge(params.target, purpose);
+    if (!challenge) return 'expired';
+
+    if (challenge.providerStatus === 'verified') return 'verified';
+    if (challenge.failureReason !== undefined) return 'failed';
+    if (challenge.isExpired()) return 'expired';
+    if (!challenge.shouldPollProvider()) return challenge.providerStatus ?? 'pending';
+
+    return this.refresher.refreshStatus(challenge);
+  }
+
+  async consumeCall(params: { target: string; purpose: string }): Promise<void> {
+    const purpose = this.assertPurpose(params.purpose);
+    const challenge = await this.activeCallChallenge(params.target, purpose);
+    if (!challenge) throw new OtpExpiredError();
+
+    const status = await this.pollCall({ target: params.target, purpose });
+    if (status !== 'verified') throw new OtpExpiredError();
+
+    // Одноразовость: подтверждённый звонок закрывает челлендж, повторная смена
+    // контакта потребует нового звонка.
+    await this.store.deleteById(challenge.id);
+
+    // Владение номером доказано → квота отправок на контакт сбрасывается (ADR-0011).
+    await this.rateLimiter.reset(challenge.target);
+  }
+
+  /** Активный челлендж пары `(target, purpose)`, только звонковый; иначе `null`. */
+  private async activeCallChallenge(
+    target: string,
+    purpose: OtpPurpose,
+  ): Promise<OtpChallenge | null> {
+    const activeId = await this.store.findActiveId(target, purpose);
+    if (!activeId) return null;
+
+    const challenge = await this.store.findById(activeId);
+    if (!challenge || challenge.method !== 'call') return null;
+    return challenge;
   }
 
   /** Порт принимает только сценарии OTP-контекста — неизвестный purpose это ошибка вызова. */

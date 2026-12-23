@@ -8,6 +8,10 @@ import {
   USER_PROVISIONING,
   UserProvisioning,
 } from '@shared/application/user-provisioning.interface';
+import {
+  PHONE_VERIFICATION_POLICY,
+  PhoneVerificationPolicy,
+} from '@shared/application/phone-verification-policy.interface';
 import { CONTACT_LOOKUP, ContactLookup } from '@shared/application/contact-lookup.interface';
 import {
   VERIFICATION_TOKEN_CONSUMER,
@@ -44,9 +48,14 @@ export class SignInPhoneUseCase implements UseCase<SignInPhoneCommand, TokenPair
     @Inject(LOGIN_HANDLE_RESOLVER) private readonly handles: LoginHandleResolver,
     private readonly mint: UserTokenMintService,
     @Inject(USER_PROVISIONING) private readonly users: UserProvisioning,
+    @Inject(PHONE_VERIFICATION_POLICY) private readonly policy: PhoneVerificationPolicy,
   ) {}
 
   async execute(cmd: SignInPhoneCommand): Promise<TokenPair> {
+    // ADR-0026: телефонный вход выключен целиком (оба канала) — отказ до проверки
+    // токена, чтобы клиент получил явный `403 PhoneAuthDisabled`, а не «неверные данные».
+    await this.policy.assertPhoneAuthEnabled();
+
     const proof = await this.verification.consume(cmd.verificationToken);
     if (!proof) throw new VerificationTokenExpiredError();
     if (proof.purpose !== 'sign-in' || proof.target !== cmd.phone) {

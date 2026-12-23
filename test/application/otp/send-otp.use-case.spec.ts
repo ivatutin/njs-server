@@ -7,6 +7,9 @@ import { OtpChallengeStore } from '../../../src/modules/otp/domain/ports/otp-cha
 import { OtpHasher } from '../../../src/modules/otp/domain/ports/otp-hasher.port';
 import { OtpRateLimiter } from '../../../src/modules/otp/domain/ports/otp-rate-limiter.port';
 import { SmsSender } from '../../../src/modules/otp/domain/ports/sms-sender.port';
+import { PhoneVerificationPolicy } from '../../../src/shared/application/phone-verification-policy.interface';
+import { VerificationChannelDisabledError } from '../../../src/shared/domain/errors/verification-channel-disabled.error';
+import { phonePolicyStub } from '../../support/phone-policy.stub';
 
 const PHONE = '+79991234567';
 
@@ -16,6 +19,7 @@ describe('SendOtpUseCase', () => {
   let store: jest.Mocked<OtpChallengeStore>;
   let hasher: jest.Mocked<OtpHasher>;
   let sms: jest.Mocked<SmsSender>;
+  let policy: jest.Mocked<PhoneVerificationPolicy>;
   let useCase: SendOtpUseCase;
 
   beforeEach(() => {
@@ -34,7 +38,22 @@ describe('SendOtpUseCase', () => {
     };
     hasher = { hash: jest.fn().mockResolvedValue('argon2id$hash'), verify: jest.fn() };
     sms = { send: jest.fn().mockResolvedValue(undefined), sendText: jest.fn() };
-    useCase = new SendOtpUseCase(rateLimiter, contacts, store, hasher, sms);
+    policy = phonePolicyStub();
+    useCase = new SendOtpUseCase(rateLimiter, contacts, store, hasher, sms, policy);
+  });
+
+  it('не отправляет код, когда SMS-канал выключен настройкой (ADR-0026)', async () => {
+    policy.assertChannel.mockRejectedValue(new VerificationChannelDisabledError('sms'));
+
+    await expect(useCase.execute(new SendOtpCommand('phone', PHONE, 'sign-up'))).rejects.toThrow(
+      VerificationChannelDisabledError,
+    );
+
+    expect(policy.assertChannel).toHaveBeenCalledWith('otp');
+    // Выключенный канал не жжёт лимиты и не создаёт челлендж, который некому доставить.
+    expect(rateLimiter.consume).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
+    expect(sms.send).not.toHaveBeenCalled();
   });
 
   it('creates a challenge, sends the code and returns the contract shape', async () => {

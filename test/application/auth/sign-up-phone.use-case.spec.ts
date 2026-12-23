@@ -4,6 +4,9 @@ import {
   USER_PROVISIONING,
 } from '../../../src/shared/application/user-provisioning.interface';
 import { VerificationTokenConsumer } from '../../../src/shared/application/verification-token-consumer.interface';
+import { PhoneVerificationPolicy } from '../../../src/shared/application/phone-verification-policy.interface';
+import { PhoneAuthDisabledError } from '../../../src/shared/domain/errors/phone-auth-disabled.error';
+import { phonePolicyStub } from '../../support/phone-policy.stub';
 import { VerificationTokenExpiredError } from '../../../src/shared/domain/errors/verification-token-expired.error';
 import { VerificationTokenInvalidError } from '../../../src/shared/domain/errors/verification-token-invalid.error';
 import { SignUpPhoneCommand } from '../../../src/modules/auth/application/use-cases/sign-up-phone/sign-up-phone.command';
@@ -39,6 +42,7 @@ describe('SignUpPhoneUseCase', () => {
   let users: jest.Mocked<UserProvisioning>;
   let issuer: jest.Mocked<UserTokenIssuer>;
   let pendingMints: jest.Mocked<PendingMintStore>;
+  let policy: jest.Mocked<PhoneVerificationPolicy>;
   let useCase: SignUpPhoneUseCase;
 
   beforeEach(() => {
@@ -64,12 +68,24 @@ describe('SignUpPhoneUseCase', () => {
       save: jest.fn(),
       consume: jest.fn(),
     } as unknown as jest.Mocked<PendingMintStore>;
+    policy = phonePolicyStub();
     useCase = new SignUpPhoneUseCase(
       verification,
       identityAdmin,
       users,
       new UserTokenMintService(issuer, pendingMints),
+      policy,
     );
+  });
+
+  it('отказывает с PhoneAuthDisabled до создания учётки, когда телефонная регистрация выключена (ADR-0026)', async () => {
+    policy.assertPhoneAuthEnabled.mockRejectedValue(new PhoneAuthDisabledError());
+
+    await expect(useCase.execute(new SignUpPhoneCommand(PHONE, 'token', true))).rejects.toThrow(
+      PhoneAuthDisabledError,
+    );
+    expect(identityAdmin.createPhoneUser).not.toHaveBeenCalled();
+    expect(users.ensureFromIdentity).not.toHaveBeenCalled();
   });
 
   it('rejects when terms are not accepted', async () => {

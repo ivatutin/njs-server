@@ -203,6 +203,8 @@ describe('DomainError.code', () => {
         'OtpRateLimited',
         'OtpTooManyAttempts',
         'PasswordPolicyViolation',
+        // контракт v1.9: гейты телефонных каналов (ADR-0026)
+        'PhoneAuthDisabled',
         // контракт v1.12: номер подтверждён, но аккаунта нет
         'PhoneNotRegistered',
         'ProfileNameInvalid',
@@ -211,8 +213,13 @@ describe('DomainError.code', () => {
         'ReauthTokenInvalid',
         // контракт v1.6: инфраструктура недоступна (503)
         'Service Unavailable',
+        // контракт v1.9: настройки приложения (ADR-0026)
+        'SettingConflict',
+        'SettingInvalid',
         'TermsNotAccepted',
         'UserNotFound',
+        // контракт v1.9: выключенный канал подтверждения (ADR-0026)
+        'VerificationChannelDisabled',
         // Phase 2 (ADR-0015): предъявление verificationToken в sign-up/sign-in по phone
         'VerificationTokenExpired',
         'VerificationTokenInvalid',

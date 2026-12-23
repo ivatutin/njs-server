@@ -33,3 +33,35 @@ model User {
   @@map("users")
   @@schema("user")
 }
+
+/// Настройки приложения (ADR-0026): раздел = строка, значения = jsonb под Zod-схему.
+///
+/// `version` — оптимистичная блокировка для `PATCH /admin/settings/:scope`:
+/// два админа не перетирают друг друга молча.
+model AppSettings {
+  scope     String   @id
+  value     Json
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt @map("updated_at")
+  /// `sub`/handle админа, сделавшего последнее изменение (не PII).
+  updatedBy String?  @map("updated_by")
+
+  @@map("app_settings")
+  @@schema("public")
+}
+
+/// Append-only история изменений настроек: «кто включил SMS и когда».
+/// Пишется в той же транзакции, что и `AppSettings`, только на успешный PATCH.
+model SettingsAudit {
+  id        BigInt   @id @default(autoincrement())
+  scope     String
+  before    Json?
+  after     Json
+  /// `sub`/handle админа; без email/телефона (PII в аудит не пишем).
+  actor     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([scope, createdAt])
+  @@map("settings_audit")
+  @@schema("public")
+}

@@ -145,6 +145,11 @@ KC_HOSTNAME=auth.example.com
 # отвечает 503, а подтверждение доступно только SMS-кодом.
 SMSRU_API_ID=<КЛЮЧ ИЗ ЛИЧНОГО КАБИНЕТА SMS.RU>
 SMSRU_CALLCHECK_ENABLED=true
+# Отправка кода по SMS (ADR-0026): в проде ВЫКЛЮЧЕНО — канал платный и требует договоров
+# с операторами. Даже при `true` канал останется недоступным, пока не включён флаг
+# `phone.sms` в админке (`PATCH /api/v1/admin/settings/phone`).
+SMSRU_SMS_ENABLED=false
+SMSRU_SMS_FROM=
 # Публичный https-обработчик (регистрируется у провайдера через callback/add):
 #   https://<домен>/api/v1/callbacks/smsru
 ```
@@ -496,5 +501,7 @@ docker image prune -f
 - [ ] `KC_HOSTNAME` = публичный домен `auth.*`, issuer согласован (ADR-0013); service account имеет `manage-users`/`view-users`/`view-events`
 - [ ] SMTP для писем и User events включены (ADR-0012)
 - [ ] `prisma migrate deploy` выполнен
+- [ ] Настройки телефонных каналов (ADR-0026): `select scope, value, version from public.app_settings` → `phone|{"sms": false, "call": true}|1`; `GET /api/v1/settings/public` отдаёт `auth: true`, `default: "call"`; `POST /api/v1/auth/otp/send` отвечает **403 `VerificationChannelDisabled`** и в логах нет кодов
+- [ ] Роль `admin` выдана хотя бы одному пользователю реалма `app` (иначе `/admin/settings` и вся админка отвечают 403: роль существует, но по умолчанию не назначена никому)
 - [ ] `GET /api/v1/health` → `ok`
 - [ ] Настроен бэкап Postgres (cron)

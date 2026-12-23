@@ -2,6 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { UseCase } from '@shared/application/use-case.interface';
 import { CONTACT_LOOKUP, ContactLookup } from '@shared/application/contact-lookup.interface';
+import {
+  PHONE_VERIFICATION_POLICY,
+  PhoneVerificationPolicy,
+} from '@shared/application/phone-verification-policy.interface';
 import { OtpChallenge } from '../../../domain/entities/otp-challenge.entity';
 import { generateOtpCode } from '../../../domain/otp-code';
 import { OTP_CODE_LENGTH, OTP_COOLDOWN_SECONDS } from '../../../domain/otp-policy';
@@ -44,9 +48,15 @@ export class SendOtpUseCase implements UseCase<SendOtpCommand, OtpChallengeResul
     @Inject(OTP_CHALLENGE_STORE) private readonly store: OtpChallengeStore,
     @Inject(OTP_HASHER) private readonly hasher: OtpHasher,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
+    @Inject(PHONE_VERIFICATION_POLICY) private readonly policy: PhoneVerificationPolicy,
   ) {}
 
   async execute(cmd: SendOtpCommand): Promise<OtpChallengeResult> {
+    // ADR-0026: канал выключен настройкой (`phone.sms`) или не имеет провайдера —
+    // отказ до лимитов и до генерации кода: выключенный канал не должен ни жечь
+    // квоту пользователя, ни создавать челлендж, который некому доставить.
+    await this.policy.assertChannel('otp');
+
     const decision = await this.rateLimiter.consume({ target: cmd.target, ip: cmd.ip });
     if (!decision.allowed) throw new OtpRateLimitedError(decision.retryAfterSeconds);
 

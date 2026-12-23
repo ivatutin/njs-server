@@ -14,6 +14,7 @@ import { AllExceptionsFilter } from './shared/infrastructure/filters/all-excepti
 import { UserModule } from './modules/user/user.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { OtpModule } from './modules/otp/otp.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { validate } from './config/env.validation';
 import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
@@ -40,6 +41,7 @@ import dashamailConfig from './config/dashamail.config';
     UserModule,
     AuthModule,
     OtpModule,
+    SettingsModule,
     TestModule,
     DevModule,
   ],

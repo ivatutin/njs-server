@@ -28,9 +28,17 @@ const envSchema = z.object({
    * доступа (ADR-0018, C4), поэтому значение живёт в одном месте.
    */
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(300),
-  // Звонковая верификация телефона (SMS.ru callcheck, ADR-0014)
+  // Звонковая верификация телефона (SMS.ru callcheck, ADR-0014) и отправка SMS (ADR-0026)
   SMSRU_API_ID: z.string().optional().default(''),
   SMSRU_CALLCHECK_ENABLED: z.enum(['true', 'false']).optional().default('false'),
+  /**
+   * Боевая отправка SMS. Выключена по умолчанию: канал платный, а подтверждение
+   * по умолчанию идёт обратным звонком (ADR-0026). Включать только вместе с
+   * `phone.sms` в настройках — иначе канал останется недоступным (в проде
+   * console-отправитель отказывает).
+   */
+  SMSRU_SMS_ENABLED: z.enum(['true', 'false']).optional().default('false'),
+  SMSRU_SMS_FROM: z.string().optional().default(''),
   SMSRU_API_BASE_URL: z.string().url().optional().default('https://sms.ru'),
   SMSRU_DEV_CONFIRM_AFTER_SECONDS: z.coerce.number().int().nonnegative().default(15),
   // Транзакционная почта (DashaMail, ADR-0019). Пусто → dev-лог, а в production канал отказывает (503).

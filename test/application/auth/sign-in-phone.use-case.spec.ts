@@ -7,6 +7,9 @@ import { UserTokenIssuer } from '../../../src/modules/auth/domain/ports/user-tok
 import { ContactLookup } from '../../../src/shared/application/contact-lookup.interface';
 import { LoginHandleResolver } from '../../../src/shared/application/login-handle.interface';
 import { UserProvisioning } from '../../../src/shared/application/user-provisioning.interface';
+import { PhoneVerificationPolicy } from '../../../src/shared/application/phone-verification-policy.interface';
+import { PhoneAuthDisabledError } from '../../../src/shared/domain/errors/phone-auth-disabled.error';
+import { phonePolicyStub } from '../../support/phone-policy.stub';
 import { VerificationTokenConsumer } from '../../../src/shared/application/verification-token-consumer.interface';
 import { VerificationTokenExpiredError } from '../../../src/shared/domain/errors/verification-token-expired.error';
 import { VerificationTokenInvalidError } from '../../../src/shared/domain/errors/verification-token-invalid.error';
@@ -19,6 +22,7 @@ describe('SignInPhoneUseCase', () => {
   let issuer: jest.Mocked<UserTokenIssuer>;
   let pendingMints: jest.Mocked<PendingMintStore>;
   let users: jest.Mocked<UserProvisioning>;
+  let policy: jest.Mocked<PhoneVerificationPolicy>;
   let useCase: SignInPhoneUseCase;
 
   beforeEach(() => {
@@ -47,13 +51,25 @@ describe('SignInPhoneUseCase', () => {
       ensureFromIdentity: jest.fn(),
       syncRoles: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<UserProvisioning>;
+    policy = phonePolicyStub();
     useCase = new SignInPhoneUseCase(
       verification,
       contacts,
       handles,
       new UserTokenMintService(issuer, pendingMints),
       users,
+      policy,
     );
+  });
+
+  it('отказывает с PhoneAuthDisabled, когда телефонная авторизация выключена целиком (ADR-0026)', async () => {
+    policy.assertPhoneAuthEnabled.mockRejectedValue(new PhoneAuthDisabledError());
+
+    await expect(useCase.execute(new SignInPhoneCommand(PHONE, 'token'))).rejects.toThrow(
+      PhoneAuthDisabledError,
+    );
+    expect(verification.consume).not.toHaveBeenCalled();
+    expect(pendingMints.save).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown verificationToken', async () => {

@@ -10,6 +10,10 @@ import {
   VERIFICATION_TOKEN_CONSUMER,
   VerificationTokenConsumer,
 } from '@shared/application/verification-token-consumer.interface';
+import {
+  PHONE_VERIFICATION_POLICY,
+  PhoneVerificationPolicy,
+} from '@shared/application/phone-verification-policy.interface';
 import { VerificationTokenExpiredError } from '@shared/domain/errors/verification-token-expired.error';
 import { VerificationTokenInvalidError } from '@shared/domain/errors/verification-token-invalid.error';
 import { TermsNotAcceptedError } from '../../../domain/errors/terms-not-accepted.error';
@@ -50,9 +54,14 @@ export class SignUpPhoneUseCase implements UseCase<SignUpPhoneCommand, SignUpPho
     @Inject(IDENTITY_ADMIN) private readonly identityAdmin: IdentityAdminPort,
     @Inject(USER_PROVISIONING) private readonly users: UserProvisioning,
     private readonly mint: UserTokenMintService,
+    @Inject(PHONE_VERIFICATION_POLICY) private readonly policy: PhoneVerificationPolicy,
   ) {}
 
   async execute(cmd: SignUpPhoneCommand): Promise<SignUpPhoneResult> {
+    // ADR-0026: регистрация по телефону выключена целиком — отказ до любых
+    // обращений к Keycloak (иначе телефонный аккаунт создавался бы «наполовину»).
+    await this.policy.assertPhoneAuthEnabled();
+
     if (cmd.acceptedTerms !== true) throw new TermsNotAcceptedError();
 
     const proof = await this.verification.consume(cmd.verificationToken);

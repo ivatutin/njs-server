@@ -11,8 +11,12 @@ export const PhoneCallChallengeResponseSchema = z.object({
   callTo: z.string(),
   expiresAt: z.string(),
   cooldownSeconds: z.number(),
-  /** SMS-код остаётся доступен тем же номером (`POST /auth/otp/send`). */
-  otpFallback: z.literal(true),
+  /**
+   * Доступен ли альтернативный канал «код по SMS» (ADR-0026). `false`, когда
+   * `phone.sms` выключен или у канала нет провайдера — кнопку «получить код»
+   * показывать нельзя.
+   */
+  otpFallback: z.boolean(),
 });
 
 export class PhoneCallChallengeResponseDto extends createZodDto(PhoneCallChallengeResponseSchema) {}

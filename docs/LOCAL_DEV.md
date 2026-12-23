@@ -153,13 +153,51 @@ docker compose down          # остановить весь стек
 > |---|---|---|
 > | звонковый канал (`POST /auth/phone/call`) | **503** `dev call provider is disabled` | работает (заглушка подтверждает) |
 > | письмо смены контакта (`ConsoleEmailSender`) | **503** | пишет `[dev-email]` в лог |
-> | SMS-код (`ConsoleSmsSender`) | работает (код в логе) | работает |
+> | SMS-код (`ConsoleSmsSender`) | **503** (console-отправитель в проде отказывает, ADR-0026). Канал при этом выключен и настройкой `phone.sms` | пишет `[dev-sms]` в лог, но **только если канал включён** настройкой |
 > | письма Keycloak (verify / reset) | работают → Mailpit | работают → Mailpit |
 >
 > Поэтому **живую приёмку и отладку ведём на приложении с хоста**:
 > `docker compose stop app` → `docker compose up -d postgres redis keycloak mailpit` → `npm run start:dev`.
 > Контейнер `app` — это «prod-подобный» прогон (проверка сборки, network-режим), где dev-заглушки специально
 > отказывают. Менять поведение не нужно — достаточно знать, какой режим запущен.
+
+---
+
+## Настройки приложения: каналы подтверждения телефона (ADR-0026)
+
+Какие каналы включены, приложение читает из БД (`public.app_settings`, scope `phone`), а не из env.
+Дефолт после миграции `20261027120000_add_app_settings`: `{"sms": false, "call": true}` —
+то есть в dev работает звонок, а код по SMS выключен.
+
+| Эндпоинт | Доступ | Что отдаёт |
+|---|---|---|
+| `GET /api/v1/settings/public` | public | `{ phone: { sms, call, auth, default } }` — **effective** (настройка ∩ провайдер), `max-age=60` |
+| `GET /api/v1/admin/settings` | `@Roles('admin')` | `requested`, `effective`, `reasons`, `version`, `updatedAt/By` |
+| `PATCH /api/v1/admin/settings/phone` | `@Roles('admin')` | тело `{ "value": { "sms": bool, "call": bool }, "version": n }` |
+
+Поменять флаги локально:
+
+```bash
+# 1) через админку (нужна роль admin в реалме app, см. раздел про RBAC выше)
+TOKEN=...   # access-токен пользователя с ролью admin
+curl -s -X PATCH http://localhost:3001/api/v1/admin/settings/phone \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"value":{"sms":true,"call":true},"version":1}'
+
+# 2) или SQL-ом (быстро, но без записи в settings_audit)
+docker compose exec -T postgres psql -U postgres -d app -Atc \
+  "update public.app_settings set value = '{\"sms\": true, \"call\": true}'::jsonb where scope = 'phone'"
+```
+
+Нюансы, которые ловят на отладке:
+
+- чтение настроек кэшируется в памяти процесса **10 с** — после SQL-правки подождите ~10 секунд;
+- публичный эндпоинт кэшируется браузером/прокси на **60 с**;
+- включить канал без провайдера нельзя: `PATCH` вернёт `422 SettingInvalid`
+  (`sms_provider_not_configured` / `call_provider_not_configured`) — в dev провайдеры считаются
+  доступными, поэтому там `sms` включается свободно;
+- оба флага `false` ⇒ `403 PhoneAuthDisabled` на `sign-up/phone`, `sign-in/phone` и смене телефона;
+  email-путь не затрагивается.
 
 ---
 

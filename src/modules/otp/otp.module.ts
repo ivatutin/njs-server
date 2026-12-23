@@ -13,7 +13,7 @@ import { OTP_CHALLENGE_STORE } from './domain/ports/otp-challenge-store.port';
 import { OTP_HASHER } from './domain/ports/otp-hasher.port';
 import { OTP_RATE_LIMITER } from './domain/ports/otp-rate-limiter.port';
 import { PHONE_CALL_PROVIDER, PhoneCallProvider } from './domain/ports/phone-call-provider.port';
-import { SMS_SENDER } from './domain/ports/sms-sender.port';
+import { SMS_SENDER, SmsSender } from './domain/ports/sms-sender.port';
 import { EMAIL_SENDER, EmailSender } from './domain/ports/email-sender.port';
 import { CONTACT_CHANGE_NOTIFIER } from '@shared/application/contact-change-notifier.interface';
 import { ContactChangeNotifierAdapter } from './application/services/contact-change-notifier.adapter';
@@ -24,6 +24,7 @@ import { Argon2OtpHasher } from './infrastructure/hashing/argon2-otp.hasher';
 import { RedisOtpChallengeStore } from './infrastructure/persistence/redis-otp-challenge.store';
 import { RedisOtpRateLimiter } from './infrastructure/rate-limit/redis-otp.rate-limiter';
 import { ConsoleSmsSender } from './infrastructure/sms/console-sms.sender';
+import { SmsRuSmsSender } from './infrastructure/sms/smsru-sms.sender';
 import { ConsoleEmailSender } from './infrastructure/email/console-email.sender';
 import { DashaMailEmailSender } from './infrastructure/email/dashamail-email.sender';
 import { OtpVerificationTokenConsumer } from './infrastructure/tokens/otp-verification-token.consumer';
@@ -69,8 +70,21 @@ import { SmsruCallbackController } from './interfaces/http/smsru-callback.contro
     // Уведомления о смене контакта (ADR-0017 §6): те же SMS/email-каналы, best-effort
     ContactChangeNotifierAdapter,
     { provide: CONTACT_CHANGE_NOTIFIER, useExisting: ContactChangeNotifierAdapter },
-    // DEV: код печатается в лог; в проде — Twilio/SMS.ru тем же токеном
-    { provide: SMS_SENDER, useClass: ConsoleSmsSender },
+    // SMS: боевой SMS.ru при SMSRU_SMS_ENABLED + SMSRU_API_ID, иначе dev-лог (в проде — отказ, ADR-0026)
+    SmsRuSmsSender,
+    ConsoleSmsSender,
+    {
+      provide: SMS_SENDER,
+      inject: [ConfigService, SmsRuSmsSender, ConsoleSmsSender],
+      useFactory: (
+        config: ConfigService,
+        smsru: SmsRuSmsSender,
+        dev: ConsoleSmsSender,
+      ): SmsSender =>
+        config.get<boolean>('smsru.smsEnabled') && (config.get<string>('smsru.apiId') ?? '') !== ''
+          ? smsru
+          : dev,
+    },
     // Звонковый канал: боевой SMS.ru callcheck либо dev-заглушка (fail-closed в проде)
     SmsRuCallcheckProvider,
     ConsolePhoneCallProvider,

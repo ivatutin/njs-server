@@ -7,6 +7,9 @@ import { OtpRateLimitedError } from '../../../src/modules/otp/domain/errors/otp-
 import { OtpChallengeStore } from '../../../src/modules/otp/domain/ports/otp-challenge-store.port';
 import { OtpRateLimiter } from '../../../src/modules/otp/domain/ports/otp-rate-limiter.port';
 import { PhoneCallProvider } from '../../../src/modules/otp/domain/ports/phone-call-provider.port';
+import { PhoneVerificationPolicy } from '../../../src/shared/application/phone-verification-policy.interface';
+import { VerificationChannelDisabledError } from '../../../src/shared/domain/errors/verification-channel-disabled.error';
+import { phonePolicyStub } from '../../support/phone-policy.stub';
 
 const PHONE = '+79991234567';
 
@@ -15,6 +18,7 @@ describe('StartPhoneCallUseCase', () => {
   let contacts: jest.Mocked<ContactLookup>;
   let store: jest.Mocked<OtpChallengeStore>;
   let calls: jest.Mocked<PhoneCallProvider>;
+  let policy: jest.Mocked<PhoneVerificationPolicy>;
   let useCase: StartPhoneCallUseCase;
 
   beforeEach(() => {
@@ -41,7 +45,34 @@ describe('StartPhoneCallUseCase', () => {
       }),
       status: jest.fn(),
     };
-    useCase = new StartPhoneCallUseCase(rateLimiter, contacts, store, calls);
+    policy = phonePolicyStub();
+    useCase = new StartPhoneCallUseCase(rateLimiter, contacts, store, calls, policy);
+  });
+
+  it('не зовёт провайдера, когда звонковый канал выключен настройкой (ADR-0026)', async () => {
+    policy.assertChannel.mockRejectedValue(new VerificationChannelDisabledError('call'));
+
+    await expect(
+      useCase.execute(new StartPhoneCallCommand('phone', PHONE, 'sign-up')),
+    ).rejects.toThrow(VerificationChannelDisabledError);
+
+    expect(policy.assertChannel).toHaveBeenCalledWith('call');
+    // Платный вызов провайдера и лимиты не трогаем.
+    expect(calls.start).not.toHaveBeenCalled();
+    expect(rateLimiter.consume).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
+  });
+
+  it('отдаёт otpFallback: false, когда SMS-канал выключен (кнопки «получить код» быть не должно)', async () => {
+    policy.state.mockResolvedValue({
+      requested: { sms: false, call: true },
+      effective: { sms: false, call: true },
+      reasons: [],
+    });
+
+    const result = await useCase.execute(new StartPhoneCallCommand('phone', PHONE, 'sign-up'));
+
+    expect(result.otpFallback).toBe(false);
   });
 
   it('creates a call challenge and returns the contract v1.2 shape', async () => {

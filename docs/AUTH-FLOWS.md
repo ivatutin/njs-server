@@ -327,6 +327,30 @@ sequenceDiagram
   повторный `GET` отдаёт уже сохранённый;
 - окно звонка — **300 с** (`CALL_WINDOW_SECONDS`), минимальный интервал опроса — **5 с** (`CALL_POLL_MIN_SECONDS`).
 
+### 7.2. Какие каналы включены: настройки приложения (ADR-0026, контракт v1.9)
+
+Каналы подтверждения телефона — **runtime-настройка**, а не env:
+
+| Что | Где | Значение по умолчанию |
+|---|---|---|
+| `phone.sms` | `public.app_settings` (scope `phone`) | `false` |
+| `phone.call` | там же | `true` |
+
+- `GET /settings/public` (**public**, `Cache-Control: max-age=60`) → `{ phone: { sms, call, auth, default } }`
+  в **effective**-виде: `effective = requested ∩ наличие провайдера` (`SMSRU_SMS_ENABLED`/`SMSRU_CALLCHECK_ENABLED`
+  \+ `SMSRU_API_ID`; в dev/test console-реализации считаются доступными).
+- `GET /admin/settings`, `PATCH /admin/settings/:scope` — `@Roles('admin')`; `requested`, `effective`,
+  `reasons` (`sms_provider_not_configured`, `call_provider_not_configured`), `version` для оптимистичной
+  блокировки (`409 SettingConflict`).
+- **Гейты (403):** `SendOtpUseCase` → `assertChannel('otp')`; `StartPhoneCallUseCase` → `assertChannel('call')`
+  (и `otpFallback = sms.effective`); `SignInPhoneUseCase`/`SignUpPhoneUseCase` и
+  `request-contact-change` (channel=phone) → `assertPhoneAuthEnabled()`. Оба флага `false` ⇒
+  `403 PhoneAuthDisabled`: телефонного входа и регистрации нет, email-путь не затронут.
+- Кэш чтения — 10 с в памяти `app` + инвалидация на `PATCH`; аудит изменений — `public.settings_audit`
+  (append-only, без PII).
+- `ConsoleSmsSender` в проде **отказывает** (`503`), а не печатает код: выключенный канал не может
+  «тихо» вынести одноразовые коды в журнал контейнера.
+
 ## 8. Телефон: регистрация и вход через CIBA (ADR-0015)
 
 ```mermaid
