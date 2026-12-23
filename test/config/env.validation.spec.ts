@@ -15,7 +15,7 @@ describe('validate: APP_PORT', () => {
   });
 
   it('явное значение сохраняется', () => {
-    expect(validate({ ...BASE_ENV, APP_PORT: '3100' }).APP_PORT).toBe(3100);
+    expect(validate({ ...BASE_ENV, APP_PORT: '3200' }).APP_PORT).toBe(3200);
   });
 });
 

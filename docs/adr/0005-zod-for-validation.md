@@ -53,7 +53,7 @@
 
 - **Та же библиотека для env.** Не нужно тащить две зависимости (class-validator для DTO + другую для env) — одна Zod покрывает оба сценария.
 
-- **Интеграция с Swagger.** `nestjs-zod` через `cleanupOpenApiDoc` автоматически конвертирует Zod-схемы в OpenAPI-схемы со **всеми правилами валидации** (regex, format, required). См. [ADR 0006](./0006-swagger-from-zod-schemas.md).
+- **Интеграция с Swagger.** `nestjs-zod` через `cleanupOpenApiDoc` автоматически конвертирует Zod-схемы в OpenAPI-схемы со **всеми правилами валидации** (regex, format, required) — настройка в `main.ts`.
 
 - **Хорошее качество ошибок.** Zod возвращает массив issues с path, expected, message — это структурировано отдаётся клиенту через нашу `details` секцию в response (`AllExceptionsFilter`).
 

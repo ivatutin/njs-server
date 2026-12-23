@@ -17,8 +17,8 @@ describe('filterBuiltinRealmRoles (ADR-0020)', () => {
   });
 
   it('оставляет роли, заведённые в реалме (денлист, а не allowlist)', () => {
-    expect(filterBuiltinRealmRoles(['streamer', 'censor', 'manager'])).toEqual([
-      'streamer',
+    expect(filterBuiltinRealmRoles(['moderator', 'censor', 'manager'])).toEqual([
+      'moderator',
       'censor',
       'manager',
     ]);

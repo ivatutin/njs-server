@@ -46,8 +46,8 @@ Application runs at `http://localhost:3001/api/v1`. Swagger UI at `http://localh
 | Cache / Blacklist | Valkey 8 (ioredis, drop-in Redis 7.2) |
 | Auth | Keycloak 26 (custom image with `kc.sh build`) |
 | Validation | Zod 4 (DTO + env) |
-| Logging | Pino (structured JSON) |
-| Tests | Jest (106 unit tests, 95%+ coverage) |
+| Logging | Pino (structured JSON, ADR-0028) |
+| Tests | Jest (unit + integration) |
 | CI/CD | GitHub Actions → GHCR |
 
 ---
@@ -57,6 +57,7 @@ Application runs at `http://localhost:3001/api/v1`. Swagger UI at `http://localh
 | What | Where |
 |---|---|
 | 📘 **Developer Guide** — архитектура, принципы, конвенции, FAQ (21 раздел, на русском) | [`docs/DEVELOPER_GUIDE.md`](./docs/DEVELOPER_GUIDE.md) |
+| 🏗 **Architecture** — краткий обзор модулей, слоёв, событий, ошибок и настроек | [`docs/architecture.md`](./docs/architecture.md) |
 | 🧭 **Auth flows** — схемы (Mermaid): приложение ↔ Keycloak ↔ Postgres ↔ Redis, вход, guard, OTP, CIBA, смена контакта | [`docs/AUTH-FLOWS.md`](./docs/AUTH-FLOWS.md) |
 | 🏛 **Architecture Decision Records** — почему такие решения приняты | [`docs/adr/`](./docs/adr/) |
 | 🔌 **API Reference** — интерактивный Swagger UI | `http://localhost:3001/api/v1/docs` (running app) |
@@ -72,24 +73,22 @@ Application runs at `http://localhost:3001/api/v1`. Swagger UI at `http://localh
 
 ```
 src/
-├── main.ts                  # bootstrap (pino, Zod pipe, Swagger, prefix)
+├── main.ts                  # bootstrap (pino, Zod pipe, Swagger, prefix, trust proxy)
 ├── app.module.ts
-├── config/                  # env validation (zod) + named configs
+├── config/                  # env validation (zod), defaults, env-parsers + named configs
 ├── shared/                  # technical kernel (NOT business logic)
 │   ├── domain/              # AggregateRoot, ValueObject, base errors
-│   ├── application/         # UseCase interface, EventBus port
+│   ├── application/         # UseCase interface, EventBus + cross-module ports
 │   └── infrastructure/      # Prisma, Redis, EventBus impl, logger, health, filters
 └── modules/                 # bounded contexts
     ├── user/                # User CRUD + lifecycle
     │   ├── domain/          # entities, VOs, events, errors, repository port
-    │   ├── application/     # 9 use cases + event handler
+    │   ├── application/     # use cases + event handlers
     │   ├── infrastructure/  # Prisma adapter + mapper + error mapper
     │   └── interfaces/      # HTTP controller, Zod DTOs, mapper
-    └── auth/                # Keycloak adapter + guards
-        ├── domain/
-        ├── application/     # 4 use cases
-        ├── infrastructure/  # KeycloakAdapter, RedisTokenStore
-        └── interfaces/      # AuthController, JwtAuthGuard, decorators
+    ├── auth/                # sign-in/up, tokens, passwords, contact-change
+    ├── otp/                 # OTP challenges, phone call channel, email/SMS senders
+    └── settings/            # runtime app settings (phone channels, ADR-0026)
 ```
 
 Detail and rationale: [Developer Guide §4](./docs/DEVELOPER_GUIDE.md#4-структура-проекта).

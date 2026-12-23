@@ -650,16 +650,19 @@ flowchart LR
 | Вход/выход/токены | `auth/application/use-cases/{sign-in,refresh-token,sign-out,validate-token}`, `auth/infrastructure/keycloak/keycloak.adapter.ts` |
 | Проверка JWT и guard | `auth/infrastructure/keycloak/keycloak-jwt.verifier.ts`, `auth/interfaces/http/guards/jwt-auth.guard.ts` |
 | Отзыв доступа | `auth/application/use-cases/revoke-user-access`, `auth/infrastructure/redis/redis-token.store.ts` |
-| OTP и звонки | `modules/otp/**`, `otp/infrastructure/persistence/redis-otp-challenge.store.ts`, `otp/application/services/phone-call-refresher.service.ts`, `otp/infrastructure/call/smsru-callcheck.provider.ts` |
+| OTP и звонки | `modules/otp/**`, `otp/infrastructure/persistence/redis-otp-challenge.store.ts`, `otp/application/services/{otp-challenge-core,phone-call-refresher,otp-challenges.adapter}`, `otp/infrastructure/call/smsru-callcheck.provider.ts`, `otp/infrastructure/sms/{smsru-sms,console-sms}.sender.ts` |
 | CIBA | `auth/application/services/user-token-mint.service.ts`, `auth/infrastructure/keycloak/keycloak-ciba.adapter.ts`, `auth/application/use-cases/handle-ciba-channel-request` |
-| Смена контакта | `auth/application/use-cases/{request,verify,cancel}-contact-change`, `auth/infrastructure/redis/redis-change-token.store.ts` |
+| Смена контакта | `auth/application/use-cases/{request,verify,confirm-old-contact,resend,cancel,get-contact-change-status}-contact-change`, `auth/infrastructure/redis/redis-change-token.store.ts` |
+| Настройки каналов (v1.9) | `settings/**`, `shared/application/phone-verification-policy.interface.ts` |
 | Пароли | `auth/application/use-cases/{request-reauth,change-password,set-password,forgot-password}` |
 | Профиль (v1.6) | `user/application/use-cases/update-my-profile`, `user/infrastructure/keycloak/keycloak-identity-profile.adapter.ts` |
-| Sync имени/ролей | `user/application/event-handlers/on-user-signed-in.handler.ts`, `auth/application/use-cases/sign-in/sign-in.use-case.ts` |
+| Sync имени/ролей | `user/application/event-handlers/on-user-signed-in.handler.ts`, `auth/application/services/access-token-roles.ts` |
 | Drift | `auth/application/services/contact-drift-detector.service.ts` |
-| Admin-клиент Keycloak | `shared/infrastructure/keycloak/keycloak-admin.client.ts` (+ `KeycloakAdminModule`) |
+| Admin-клиент Keycloak | `shared/infrastructure/keycloak/keycloak-admin.client.ts` (+ `KeycloakHttpBase`, `KeycloakAdminModule`) |
+| Логирование | `shared/infrastructure/logger/logger.serializers.ts` (политика PII, ADR-0028) |
 
-ADR: `docs/adr/0015` (phone/CIBA), `0017` (смена контакта), `0018` (отзыв доступа), `0019` (email-канал), `0020` (RBAC).
+ADR: `docs/adr/0015` (phone/CIBA), `0017` (смена контакта), `0018` (отзыв доступа), `0019` (email-канал),
+`0020` (RBAC), `0026` (настройки каналов), `0028` (логирование), `0029` (тема Keycloak).
 
 
 

@@ -36,6 +36,8 @@
 
 Проект построен как **обучающий эталон**: каждое решение принято осознанно, объяснимо и соответствует индустриальным практикам для проектов среднего и крупного размера.
 
+> Краткий обзор модулей/слоёв/событий/ошибок — [`docs/architecture.md`](./architecture.md).
+
 **Ключевые качества:**
 - Бизнес-логика не зависит от фреймворка — её можно вынести в любой runtime
 - Модули изолированы и могут разрабатываться независимыми командами
@@ -162,10 +164,15 @@ project/
 │   │
 │   ├── config/                        # @nestjs/config с Zod-валидацией env
 │   │   ├── env.validation.ts          # схема всех env-переменных
+│   │   ├── defaults.ts                # единый источник дефолтов (APP_DEFAULTS, CONTACT_DRIFT_DEFAULTS)
+│   │   ├── env-parsers.ts             # общие парсеры env (envPositiveInt и т.д.)
 │   │   ├── app.config.ts
 │   │   ├── database.config.ts
 │   │   ├── redis.config.ts
-│   │   └── keycloak.config.ts
+│   │   ├── keycloak.config.ts
+│   │   ├── smsru.config.ts            # SMS.ru: callcheck + sms (ADR-0026)
+│   │   ├── dashamail.config.ts
+│   │   └── contact-drift.config.ts    # именованный конфиг drift-детектора
 │   │
 │   ├── shared/                        # technical kernel (НЕ бизнес-логика!)
 │   │   ├── domain/
@@ -180,19 +187,32 @@ project/
 │   │   │       ├── entity-not-found.error.ts # → 404
 │   │   │       ├── conflict.error.ts        # → 409
 │   │   │       ├── unauthorized.error.ts    # → 401
-│   │   │       └── forbidden.error.ts       # → 403
+│   │   │       ├── forbidden.error.ts       # → 403
+│   │   │       ├── service-unavailable.error.ts # → 503 (доменный)
+│   │   │       ├── phone-auth-disabled.error.ts  # → 403 (ADR-0026)
+│   │   │       ├── verification-channel-disabled.error.ts
+│   │   │       ├── setting-invalid.error.ts # → 422 (ADR-0026)
+│   │   │       ├── setting-conflict.error.ts # → 409 (ADR-0026)
+│   │   │       ├── call-verification-pending.error.ts # → 422 (v1.10)
+│   │   │       ├── old-contact-not-verified.error.ts # → 422 (v1.10)
+│   │   │       └── phone-not-registered.error.ts      # → 404 (v1.12)
 │   │   ├── application/
 │   │   │   ├── use-case.interface.ts        # UseCase<TCmd, TResult>
 │   │   │   ├── event-bus.interface.ts       # PORT для event bus
 │   │   │   ├── contact-lookup.interface.ts  # PORT: занят ли телефон (реализует user-модуль)
-│   │   │   └── user-provisioning.interface.ts # PORT: создать shadow-user (реализует user-модуль)
+│   │   │   ├── user-provisioning.interface.ts # PORT: создать shadow-user (реализует user-модуль)
+│   │   │   ├── user-contacts.interface.ts   # PORT: смена контакта (реализует user-модуль)
+│   │   │   ├── otp-challenges.interface.ts  # PORT: OTP-челленджи для внутренних сценариев
+│   │   │   ├── phone-verification-policy.interface.ts # PORT: гейты каналов (реализует settings)
+│   │   │   └── contact-change-notifier.interface.ts # PORT: уведомления о смене контакта
 │   │   ├── interfaces/
-│   │   │   └── http/decorators/             # @Public, @Roles, @CurrentUser (shared-метки)
+│   │   │   └── http/                     # decorators (@Public, @Roles, @CurrentUser), client-ip
 │   │   └── infrastructure/
 │   │       ├── prisma/                # @Global PrismaService
 │   │       ├── redis/                 # @Global Redis client (ioredis)
 │   │       ├── event-bus/             # InMemoryEventBus (заменяемый)
-│   │       ├── logger/                # nestjs-pino setup
+│   │       ├── logger/                # nestjs-pino setup + logger.serializers (ADR-0028)
+│   │       ├── keycloak/              # KeycloakAdminClient + KeycloakHttpBase (single-flight)
 │   │       ├── health/                # /health endpoint (terminus)
 │   │       └── filters/               # AllExceptionsFilter (global)
 │   │
@@ -232,25 +252,32 @@ project/
 │   │   └── otp/                      # Phase 0: OTP-код; Phase 2.5: обратный звонок (SMS.ru callcheck)
 │   │       ├── domain/
 │   │       │   ├── entities/otp-challenge.entity.ts  # TTL, попытки (OTP) и звонковый челлендж (method='call')
-│   │       │   ├── otp-policy.ts     # цифры контракта: 6 цифр, TTL, лимиты, окно звонка 5 мин
+│   │       │   ├── otp-policy.ts     # цифры контракта: 6 цифр, TTL, лимиты, окно звонка 5 мин, TTL смены контакта
 │   │       │   ├── otp-code.ts, target-mask.ts
 │   │       │   ├── errors/           # OtpInvalid, OtpExpired, OtpTooManyAttempts, OtpRateLimited
 │   │       │   └── ports/            # OtpChallengeStore, OtpHasher, OtpRateLimiter, SmsSender,
 │   │       │                         #   VerificationTokenIssuer, PhoneCallProvider
 │   │       ├── application/
-│   │       │   ├── services/         # PhoneCallRefresher (опрос провайдера + выдача токена)
+│   │       │   ├── services/         # OtpChallengeCore (ядро start/verify), PhoneCallRefresher, OtpChallengesAdapter
 │   │       │   └── use-cases/        # SendOtp, VerifyOtp, StartPhoneCall, GetPhoneCallStatus,
 │   │       │                         #   RefreshPhoneCallStatus (вебхук)
 │   │       ├── infrastructure/
 │   │       │   ├── persistence/      # RedisOtpChallengeStore (challenge/active/call/claim)
 │   │       │   ├── hashing/          # Argon2OtpHasher (argon2id)
-│   │       │   ├── rate-limit/       # RedisOtpRateLimiter (cooldown + 2 счётчика)
+│   │       │   ├── rate-limit/       # RedisOtpRateLimiter (cooldown + 2 счётчика, Lua)
 │   │       │   ├── tokens/           # RedisVerificationTokenIssuer (GETDEL, 10 мин)
-│   │       │   ├── sms/              # ConsoleSmsSender (dev)
+│   │       │   ├── sms/              # SmsRuSmsSender (prod) / ConsoleSmsSender (dev, fail-closed)
 │   │       │   └── call/             # SmsRuCallcheckProvider (prod) / ConsolePhoneCallProvider (dev)
 │   │       ├── interfaces/
 │   │       │   └── http/             # controllers (/auth/otp, /auth/phone/call, /callbacks/smsru), DTOs, mappers
 │   │       └── otp.module.ts
+│   │
+│   │   └── settings/                 # runtime-настройки приложения (ADR-0026)
+│   │       ├── domain/               # settings.registry (Zod-схемы), phone-verification, порты
+│   │       ├── application/          # get-public/get-admin/update-setting + phone-verification-policy
+│   │       ├── infrastructure/       # PrismaAppSettingsRepository (кэш 10 с), ConfigDeliveryAvailability
+│   │       ├── interfaces/           # GET /settings/public, GET/PATCH /admin/settings
+│   │       └── settings.module.ts    # @Global, экспорт PHONE_VERIFICATION_POLICY
 │   │
 │   └── generated/
 │       └── prisma/                   # сгенерированный Prisma client (gitignored)
@@ -390,7 +417,7 @@ async create(@Body() dto: CreateUserDto): Promise<UserResponseDto> {
 
 ## 6. Bounded contexts
 
-В проекте сейчас **два** ограниченных контекста:
+В проекте сейчас **четыре** ограниченных контекста: `user`, `auth`, `otp`, `settings`.
 
 ### User (управление пользователями)
 
@@ -403,6 +430,13 @@ async create(@Body() dto: CreateUserDto): Promise<UserResponseDto> {
 - **Что хранит:** ничего постоянного. Refresh tokens — в Keycloak, blacklist access tokens — в Redis (с TTL)
 - **Адаптер:** `KeycloakAdapter` инкапсулирует ВСЁ про Keycloak. Ни один другой модуль не знает про OpenID Connect, OAuth2, JWT verification — это implementation detail Auth
 - **Изоляция:** `AuthModule` экспортирует **только** `ValidateTokenUseCase` (нужно для глобального `JwtAuthGuard`, который физически живёт в Auth и реализует контракт `CanActivate`)
+
+### OTP и Settings
+
+- **OTP** — челленджи и каналы подтверждения (код/звонок/письмо); наружу — shared-порты
+  `OTP_CHALLENGES`, `VERIFICATION_TOKEN_CONSUMER`, `CONTACT_CHANGE_NOTIFIER`.
+- **Settings** (ADR-0026) — runtime-настройки приложения в `public.app_settings`; наружу —
+  `PHONE_VERIFICATION_POLICY` (гейты каналов в use cases).
 
 ### Возможные будущие контексты
 
@@ -858,6 +892,18 @@ THROTTLE_LIMIT=100
 - Любая обязательная переменная отсутствует
 
 Это лучше, чем падать в рантайме при первом запросе.
+
+### Дефолты и парсеры (единый источник правды)
+
+- `src/config/defaults.ts` — значения по умолчанию (`APP_DEFAULTS`: порт **3001**, префикс,
+  уровень лога, `trustProxyHops`; `CONTACT_DRIFT_DEFAULTS`). На них опираются и
+  env.validation, и именованные config-объекты, и тесты.
+- `src/config/env-parsers.ts` — общие парсеры (`envPositiveInt`, `envNonNegativeInt`,
+  `envString`, …): пустая строка = «не задано», мусор = дефолт; строгая проверка —
+  в Zod-схеме при старте.
+- Именованные конфиги читаются через `ConfigService` (`app.port`, `smsru.apiId`,
+  `contactDrift.enabled`, …), а не напрямую из `process.env` — см. ADR-0026 и
+  drift-детектор.
 
 ### Доступ из кода
 

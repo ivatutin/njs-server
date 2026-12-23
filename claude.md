@@ -128,11 +128,13 @@ njs-server/
 │   │   │
 │   │   ├── auth/
 │   │   │   ├── domain/
-│   │   │   ├── application/use-cases # sign-in, sign-out, refresh-token, validate-token
-│   │   │   ├── infrastructure/       # KeycloakAdapter, RedisTokenStore
+│   │   │   ├── application/use-cases # sign-in, sign-out, refresh-token, contact-change, пароли
+│   │   │   ├── infrastructure/       # KeycloakAdapter, RedisTokenStore, RedisChangeTokenStore
 │   │   │   ├── interfaces/http/      # AuthController, JwtAuthGuard, @Public, @CurrentUser
 │   │   │   └── auth.module.ts
 │   │   │
+│   │   ├── otp/                # OTP-челленджи, звонковый канал, email/SMS-отправители
+│   │   ├── settings/           # runtime-настройки приложения (телефонные каналы, ADR-0026)
 │   │   ├── _dev/               # личные dev-эксперименты (не трогать без запроса)
 │   │   └── _test/              # личные test-эксперименты
 │   │

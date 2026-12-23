@@ -80,6 +80,16 @@ External resources.
 | [0012](./0012-email-verification-signal.md) | Как узнаём о VERIFY_EMAIL (Admin Events + доменное событие) | Accepted |
 | [0013](./0013-keycloak-issuer-and-public-url.md) | Issuer Keycloak и публичный адрес (KC_HOSTNAME vs KEYCLOAK_URL) | Accepted |
 | [0014](./0014-phone-verification-otp-and-call.md) | Верификация телефона: SMS-код + обратный звонок (SMS.ru callcheck) | Accepted |
+| [0015](./0015-ciba-token-minting.md) | CIBA: минт токенов для phone-пользователей | Accepted |
+| [0016](./0016-social-login-providers.md) | Социальный вход: провайдеры (вне скоупа Auth v1) | Accepted |
+| [0017](./0017-contact-change.md) | Смена контакта: синхронизация Keycloak и shadow-БД (ред. 5 — мастер из двух шагов) | Accepted |
+| [0018](./0018-access-token-revocation.md) | Отзыв access-токенов (метка по `sub`) | Accepted |
+| [0019](./0019-email-delivery-channel.md) | Email-канал: DashaMail + console-отправитель | Accepted |
+| [0020](./0020-authorization-realm-roles.md) | Авторизация realm-ролями (RBAC, денлист встроенных ролей) | Accepted |
 | [0026](./0026-product-settings-phone-channels.md) | Настройки приложения — флаги телефонных каналов (SMS/звонок) | Accepted |
 | [0028](./0028-logging-and-audit.md) | Логирование и аудит: политика, ротация, разделение задач (шаг 1) | Accepted |
 | [0029](./0029-keycloak-theme-ru.md) | Тема Keycloak: русский интерфейс и письма + возврат на сайт | Accepted |
+
+> **Контракт и шаблон.** Нумерация ADR может иметь пропуски (0021–0025, 0027, 0030+):
+> такие решения — product-specific и в шаблон не переносятся; в реестре ошибок и в коде
+> шаблона им соответствия нет (см. `docs/auth-v1-contract.md`, changelog v1.11).

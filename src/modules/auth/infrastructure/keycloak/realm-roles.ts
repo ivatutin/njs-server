@@ -4,7 +4,7 @@
  * нашими ролями — им нельзя попадать ни в claims, ни в `User.roles`, ни в DTO.
  *
  * Это **денлист, а не allowlist** (ADR-0020): новая роль (`manager`, `censor`,
- * `streamer`, …) должна заводиться операцией в реалме, без правок кода.
+ * `moderator`, …) должна заводиться операцией в реалме, без правок кода.
  */
 export const BUILTIN_REALM_ROLES: readonly string[] = ['offline_access', 'uma_authorization'];
 
