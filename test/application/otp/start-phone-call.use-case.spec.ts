@@ -18,7 +18,10 @@ describe('StartPhoneCallUseCase', () => {
   let useCase: StartPhoneCallUseCase;
 
   beforeEach(() => {
-    rateLimiter = { consume: jest.fn().mockResolvedValue({ allowed: true }) };
+    rateLimiter = {
+      consume: jest.fn().mockResolvedValue({ allowed: true }),
+      reset: jest.fn().mockResolvedValue(undefined),
+    } as unknown as jest.Mocked<OtpRateLimiter>;
     contacts = {
       existsByPhone: jest.fn().mockResolvedValue(false),
       findKeycloakIdByPhone: jest.fn(),

@@ -46,4 +46,16 @@ export interface UserProvisioning {
     firstName?: string | null;
     lastName?: string | null;
   }): Promise<ProvisionedUser>;
+
+  /**
+   * Синхронизирует роли shadow-пользователя с ролями из access-токена (ADR-0020).
+   *
+   * Зачем отдельный метод: `auth.user-signed-in` публикуется только при входе
+   * **email+пароль**, поэтому phone-сценарии (ADR-0015) без этого вызова оставляют
+   * пользователя с пустыми ролями (найдено на приёмке 27.10.2026: регистрация по
+   * телефону → кабинет уводит не туда, «Нет доступа»).
+   *
+   * Неизвестный `keycloakId` — no-op: запись создаёт `ensureFromIdentity`.
+   */
+  syncRoles(params: { keycloakId: string; roles: string[] }): Promise<void>;
 }

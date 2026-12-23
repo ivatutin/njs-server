@@ -9,6 +9,7 @@ import { PhoneAlreadyExistsError } from '../../src/modules/user/domain/errors/ph
 import { UserNotFoundError } from '../../src/modules/user/domain/errors/user-not-found.error';
 import { InvalidContactsError } from '../../src/modules/user/domain/errors/invalid-contacts.error';
 import { OtpRateLimitedError } from '../../src/modules/otp/domain/errors/otp-rate-limited.error';
+import { ServiceUnavailableError } from '../../src/shared/domain/errors/service-unavailable.error';
 
 interface ErrorResponseBody {
   statusCode: number;
@@ -92,6 +93,16 @@ describe('AllExceptionsFilter (error contract)', () => {
     expect(body.error).toBe('ContactAlreadyExists');
     expect(body.error).not.toBe('EmailAlreadyExistsError');
     expect(body.error).not.toBe('ConflictError');
+  });
+
+  it('emits the contract body for a 503 (ServiceUnavailableError → "Service Unavailable")', () => {
+    const { status, body } = run(new ServiceUnavailableError('Keycloak is unavailable'));
+
+    expect(status).toBe(HttpStatus.SERVICE_UNAVAILABLE);
+    expect(body.statusCode).toBe(HttpStatus.SERVICE_UNAVAILABLE);
+    // Реестр auth v1.6: строка с пробелом, а не имя класса `ServiceUnavailable`.
+    expect(body.error).toBe('Service Unavailable');
+    expect(body.error).toBe(ErrorCode.SERVICE_UNAVAILABLE);
   });
 
   it('shapes the body with ISO timestamp and request path, without details', () => {

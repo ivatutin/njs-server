@@ -203,6 +203,8 @@ describe('DomainError.code', () => {
         'OtpRateLimited',
         'OtpTooManyAttempts',
         'PasswordPolicyViolation',
+        // контракт v1.12: номер подтверждён, но аккаунта нет
+        'PhoneNotRegistered',
         'ProfileNameInvalid',
         // Phase 4 (ADR-0006-стиль гардрейла): X-Reauth-Token на опасных операциях
         'ReauthTokenExpired',

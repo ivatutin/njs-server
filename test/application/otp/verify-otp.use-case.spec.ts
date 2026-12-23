@@ -9,6 +9,7 @@ import { OtpInvalidError } from '../../../src/modules/otp/domain/errors/otp-inva
 import { OtpTooManyAttemptsError } from '../../../src/modules/otp/domain/errors/otp-too-many-attempts.error';
 import { OtpChallengeStore } from '../../../src/modules/otp/domain/ports/otp-challenge-store.port';
 import { OtpHasher } from '../../../src/modules/otp/domain/ports/otp-hasher.port';
+import { OtpRateLimiter } from '../../../src/modules/otp/domain/ports/otp-rate-limiter.port';
 import { VerificationTokenIssuer } from '../../../src/modules/otp/domain/ports/verification-token.port';
 
 function snapshot(overrides: Partial<OtpChallengeSnapshot> = {}): OtpChallengeSnapshot {
@@ -30,6 +31,7 @@ describe('VerifyOtpUseCase', () => {
   let store: jest.Mocked<OtpChallengeStore>;
   let hasher: jest.Mocked<OtpHasher>;
   let tokens: jest.Mocked<VerificationTokenIssuer>;
+  let rateLimiter: jest.Mocked<OtpRateLimiter>;
   let useCase: VerifyOtpUseCase;
 
   beforeEach(() => {
@@ -43,7 +45,11 @@ describe('VerifyOtpUseCase', () => {
     };
     hasher = { hash: jest.fn(), verify: jest.fn().mockResolvedValue(true) };
     tokens = { issue: jest.fn().mockResolvedValue('verification-token'), consume: jest.fn() };
-    useCase = new VerifyOtpUseCase(store, hasher, tokens);
+    rateLimiter = {
+      consume: jest.fn().mockResolvedValue({ allowed: true }),
+      reset: jest.fn().mockResolvedValue(undefined),
+    } as unknown as jest.Mocked<OtpRateLimiter>;
+    useCase = new VerifyOtpUseCase(store, hasher, tokens, rateLimiter);
   });
 
   it('throws OtpExpired when the challenge does not exist', async () => {
@@ -117,10 +123,23 @@ describe('VerifyOtpUseCase', () => {
     expect(store.deleteById).toHaveBeenCalledWith('ch-1');
     expect(tokens.issue).toHaveBeenCalledWith({ target: '+79991234567', purpose: 'sign-up' });
     expect(store.save).not.toHaveBeenCalled();
+    // Поправка ADR-0011 (27.10.2026): успешное подтверждение обнуляет часовую квоту номера.
+    expect(rateLimiter.reset).toHaveBeenCalledWith('+79991234567');
     expect(result).toEqual({
       challengeId: 'ch-1',
       verified: true,
       verificationToken: 'verification-token',
     });
+  });
+
+  it('does not reset the hourly quota on a wrong code', async () => {
+    hasher.verify.mockResolvedValue(false);
+    store.findById.mockResolvedValue(OtpChallenge.restore(snapshot()));
+
+    await expect(useCase.execute(new VerifyOtpCommand('ch-1', '000000'))).rejects.toThrow(
+      OtpInvalidError,
+    );
+
+    expect(rateLimiter.reset).not.toHaveBeenCalled();
   });
 });

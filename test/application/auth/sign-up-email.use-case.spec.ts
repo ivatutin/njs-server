@@ -43,7 +43,10 @@ describe('SignUpEmailUseCase', () => {
       logoutAllSessions: jest.fn(),
       updateContacts: jest.fn(),
     };
-    users = { ensureFromIdentity: jest.fn().mockResolvedValue(PROVISIONED_USER) };
+    users = {
+      ensureFromIdentity: jest.fn().mockResolvedValue(PROVISIONED_USER),
+      syncRoles: jest.fn().mockResolvedValue(undefined),
+    };
     useCase = new SignUpEmailUseCase(identityAdmin, users);
   });
 

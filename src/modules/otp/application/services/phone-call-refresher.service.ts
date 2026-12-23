@@ -5,6 +5,7 @@ import {
   OTP_CHALLENGE_STORE,
   OtpChallengeStore,
 } from '../../domain/ports/otp-challenge-store.port';
+import { OTP_RATE_LIMITER, OtpRateLimiter } from '../../domain/ports/otp-rate-limiter.port';
 import {
   PHONE_CALL_PROVIDER,
   PhoneCallProvider,
@@ -30,6 +31,7 @@ export class PhoneCallRefresher {
     @Inject(OTP_CHALLENGE_STORE) private readonly store: OtpChallengeStore,
     @Inject(PHONE_CALL_PROVIDER) private readonly calls: PhoneCallProvider,
     @Inject(VERIFICATION_TOKEN_ISSUER) private readonly tokens: VerificationTokenIssuer,
+    @Inject(OTP_RATE_LIMITER) private readonly rateLimiter: OtpRateLimiter,
   ) {}
 
   /** Терминальные состояния: дальше спрашивать провайдера не нужно. */
@@ -71,6 +73,15 @@ export class PhoneCallRefresher {
         purpose: challenge.purpose,
       });
       challenge.markVerified(verificationToken, now);
+
+      // Звонок подтверждён → владение номером доказано, часовая квота сбрасывается
+      // (ADR-0011, поправка 27.10.2026). Ошибку сброса не превращаем в отказ:
+      // подтверждение уже состоялось, а лимит — вспомогательный механизм.
+      try {
+        await this.rateLimiter.reset(challenge.target);
+      } catch (cause) {
+        this.logger.warn(`rate-limit reset after verified call failed: ${describe(cause)}`);
+      }
     } else if (status === 'failed') {
       challenge.markFailed('provider rejected the verification', now);
     } else {

@@ -12,6 +12,24 @@ interface KeycloakTokenResponse {
 }
 
 /**
+ * Таймаут refresh-запроса, мс. Без него зависший Keycloak держит HTTP-запрос
+ * до TCP-таймаута, и клиент получает «сеть», а не честный 503.
+ */
+export const KEYCLOAK_REFRESH_TIMEOUT_MS = 10_000;
+
+/**
+ * Keycloak отвечает `400 invalid_grant` на просроченный/отозванный refresh-токен —
+ * это единственный случай, когда пользователя нужно разлогинить. Всё остальное
+ * (5xx, сеть, таймаут, ошибки конфигурации клиента) — недоступность, а не «плохой токен».
+ */
+export function isInvalidGrantError(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false;
+  const status = error.response?.status;
+  const body = error.response?.data as { error?: unknown } | undefined;
+  return status === 400 && body?.error === 'invalid_grant';
+}
+
+/**
  * Thin wrapper over Keycloak's OpenID Connect endpoints. Exposes only what
  * KeycloakAdapter needs; keeps axios out of the adapter and verifier files.
  */
@@ -78,6 +96,7 @@ export class KeycloakHttpClient {
     });
     const { data } = await axios.post<KeycloakTokenResponse>(this.tokenUrl, body, {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      timeout: KEYCLOAK_REFRESH_TIMEOUT_MS,
     });
     return data;
   }

@@ -1,8 +1,12 @@
 /**
  * Политика OTP-сервиса: всё, что зафиксировано контрактом Auth v1 или ADR-0011
- * (6 цифр, TTL 5 минут, ≤5 попыток, rate-limit 3/час на target и 10/час на IP,
+ * (6 цифр, TTL 5 минут, ≤5 попыток, rate-limit 5/час на target и 10/час на IP,
  * cooldown 60 c). Держим значения в одном месте, чтобы адаптеры и use cases
  * не расходились в цифрах.
+ *
+ * Ред. 2 (27.10.2026): лимит на target поднят 3 → 5 (ADR-0011, «Поправка»),
+ * счётчик сбрасывается после успешного подтверждения, а отказанная попытка
+ * больше не расходует часовую квоту.
  */
 
 /**
@@ -38,8 +42,8 @@ export const OTP_MAX_ATTEMPTS = 5;
 /** Cooldown между отправками на один target. */
 export const OTP_COOLDOWN_SECONDS = 60;
 
-/** Rate-limit: не более 3 отправок в час на target. */
-export const OTP_MAX_PER_TARGET_PER_HOUR = 3;
+/** Rate-limit: не более 5 отправок в час на target (ADR-0011, поправка 27.10.2026). */
+export const OTP_MAX_PER_TARGET_PER_HOUR = 5;
 
 /** Rate-limit: не более 10 отправок в час с одного IP. */
 export const OTP_MAX_PER_IP_PER_HOUR = 10;

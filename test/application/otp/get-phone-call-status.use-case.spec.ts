@@ -3,6 +3,7 @@ import { GetPhoneCallStatusUseCase } from '../../../src/modules/otp/application/
 import { PhoneCallRefresher } from '../../../src/modules/otp/application/services/phone-call-refresher.service';
 import { OtpChallenge } from '../../../src/modules/otp/domain/entities/otp-challenge.entity';
 import { OtpChallengeStore } from '../../../src/modules/otp/domain/ports/otp-challenge-store.port';
+import { OtpRateLimiter } from '../../../src/modules/otp/domain/ports/otp-rate-limiter.port';
 import { PhoneCallProvider } from '../../../src/modules/otp/domain/ports/phone-call-provider.port';
 import { VerificationTokenIssuer } from '../../../src/modules/otp/domain/ports/verification-token.port';
 
@@ -55,6 +56,7 @@ describe('GetPhoneCallStatusUseCase', () => {
   let store: jest.Mocked<OtpChallengeStore>;
   let calls: jest.Mocked<PhoneCallProvider>;
   let tokens: jest.Mocked<VerificationTokenIssuer>;
+  let rateLimiter: jest.Mocked<OtpRateLimiter>;
   let useCase: GetPhoneCallStatusUseCase;
 
   function build(
@@ -64,7 +66,14 @@ describe('GetPhoneCallStatusUseCase', () => {
     store = memoryStore(challenge, options);
     calls = { start: jest.fn(), status: jest.fn() };
     tokens = { issue: jest.fn().mockResolvedValue('verification-token'), consume: jest.fn() };
-    useCase = new GetPhoneCallStatusUseCase(store, new PhoneCallRefresher(store, calls, tokens));
+    rateLimiter = {
+      consume: jest.fn().mockResolvedValue({ allowed: true }),
+      reset: jest.fn().mockResolvedValue(undefined),
+    } as unknown as jest.Mocked<OtpRateLimiter>;
+    useCase = new GetPhoneCallStatusUseCase(
+      store,
+      new PhoneCallRefresher(store, calls, tokens, rateLimiter),
+    );
   }
 
   it('returns expired for an unknown challengeId (not 404/422)', async () => {

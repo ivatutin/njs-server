@@ -50,6 +50,7 @@ describe('SignUpPhoneUseCase', () => {
     } as unknown as jest.Mocked<IdentityAdminPort>;
     users = {
       ensureFromIdentity: jest.fn().mockResolvedValue(provisionedUser()),
+      syncRoles: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<UserProvisioning>;
     issuer = {
       startBackchannelAuth: jest.fn().mockResolvedValue({ authReqId: 'req-1', intervalSeconds: 5 }),
@@ -162,5 +163,24 @@ describe('SignUpPhoneUseCase', () => {
     await expect(useCase.execute(new SignUpPhoneCommand(PHONE, 'token', true))).rejects.toThrow(
       ServiceUnavailableException,
     );
+  });
+
+  it('синхронизирует роли нового пользователя из выданного токена', async () => {
+    const realmToken = [
+      Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url'),
+      Buffer.from(JSON.stringify({ realm_access: { roles: ['user'] } })).toString('base64url'),
+      'sig',
+    ].join('.');
+    issuer.exchangeBackchannelAuth.mockResolvedValue({
+      accessToken: realmToken,
+      refreshToken: 'rt',
+      expiresIn: 300,
+    });
+
+    await useCase.execute(new SignUpPhoneCommand(PHONE, 'token', true));
+
+    // `ensureFromIdentity` создаёт shadow-строку без ролей — без этого вызова
+    // пользователь остаётся «без роли», и кабинет уводит его не туда.
+    expect(users.syncRoles).toHaveBeenCalledWith({ keycloakId: 'kc-1', roles: ['user'] });
   });
 });

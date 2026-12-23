@@ -12,8 +12,53 @@ import {
 const HOUR_SECONDS = 3600;
 
 /**
- * Лимиты отправки на счётчиках Redis (INCR + EXPIRE):
- * cooldown 60 c на target, 3/час на target, 10/час на IP.
+ * Атомарная проверка и расход квоты: **сначала смотрим, потом инкрементим**.
+ *
+ * Прежняя версия делала `INCR` и затем сравнивала с максимумом — из-за этого
+ * отказанная попытка тоже расходовала квоту: пользователь, который ошибся номером
+ * и повторил несколько раз, «набирал» счётчик до предела и был заблокирован
+ * до конца часа без шанса восстановиться (найдено на приёмке 27.10.2026).
+ *
+ * Теперь отказ не меняет счётчики: квота тратится только на реальные отправки.
+ * Скрипт нужен, чтобы проверка и инкремент были одной операцией — иначе два
+ * параллельных запроса могли бы проскочить лимит.
+ */
+const CONSUME_WITH_IP = `
+local target = tonumber(redis.call('GET', KEYS[1]) or '0')
+if target >= tonumber(ARGV[1]) then
+  local ttl = redis.call('TTL', KEYS[1])
+  return {0, 1, ttl > 0 and ttl or 1}
+end
+local ip = tonumber(redis.call('GET', KEYS[2]) or '0')
+if ip >= tonumber(ARGV[2]) then
+  local ttl = redis.call('TTL', KEYS[2])
+  return {0, 2, ttl > 0 and ttl or 1}
+end
+local t = redis.call('INCR', KEYS[1])
+if t == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3])) end
+local i = redis.call('INCR', KEYS[2])
+if i == 1 then redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3])) end
+return {1, 0, 0}
+`;
+
+/** Без IP (юнит-тесты, доверенные вызовы) — только счётчик target. */
+const CONSUME_TARGET_ONLY = `
+local target = tonumber(redis.call('GET', KEYS[1]) or '0')
+if target >= tonumber(ARGV[1]) then
+  local ttl = redis.call('TTL', KEYS[1])
+  return {0, 1, ttl > 0 and ttl or 1}
+end
+local t = redis.call('INCR', KEYS[1])
+if t == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2])) end
+return {1, 0, 0}
+`;
+
+/** Ответ скрипта: `[allowed(0|1), deniedBy(0=нет,1=target,2=ip), retryAfterSeconds]`. */
+type ConsumeResult = [number, number, number];
+
+/**
+ * Лимиты отправки на счётчиках Redis: cooldown 60 c на target, 5/час на target,
+ * 10/час на IP (ADR-0011, поправка 27.10.2026).
  *
  * Cooldown «сгорает» даже если сработал более общий лимит — это осознанно:
  * так повторные попытки не долбят хранилище чаще, чем раз в минуту.
@@ -32,25 +77,49 @@ export class RedisOtpRateLimiter implements OtpRateLimiter {
     }
 
     const targetKey = `otp:rl:target:${targetHash}`;
-    if ((await this.increment(targetKey)) > OTP_MAX_PER_TARGET_PER_HOUR) {
-      return { allowed: false, retryAfterSeconds: await this.ttl(targetKey) };
-    }
+    const result = params.ip
+      ? await this.evalConsume(
+          CONSUME_WITH_IP,
+          [targetKey, `otp:rl:ip:${params.ip}`],
+          [OTP_MAX_PER_TARGET_PER_HOUR, OTP_MAX_PER_IP_PER_HOUR, HOUR_SECONDS],
+        )
+      : await this.evalConsume(
+          CONSUME_TARGET_ONLY,
+          [targetKey],
+          [OTP_MAX_PER_TARGET_PER_HOUR, HOUR_SECONDS],
+        );
 
-    if (params.ip) {
-      const ipKey = `otp:rl:ip:${params.ip}`;
-      if ((await this.increment(ipKey)) > OTP_MAX_PER_IP_PER_HOUR) {
-        return { allowed: false, retryAfterSeconds: await this.ttl(ipKey) };
-      }
-    }
+    // `result = [allowed, deniedBy, retryAfterSeconds]`; `deniedBy` нужен только для диагностики.
+    if (!result[0]) return { allowed: false, retryAfterSeconds: result[2] };
 
     return { allowed: true };
   }
 
-  /** Инкремент с установкой TTL при первой записи. */
-  private async increment(key: string): Promise<number> {
-    const value = await this.redis.incr(key);
-    if (value === 1) await this.redis.expire(key, HOUR_SECONDS);
-    return value;
+  /**
+   * Сброс часовой квоты target после успешного подтверждения (ADR-0011).
+   * Cooldown не трогаем: он держит частоту обращений к провайдеру.
+   */
+  async reset(target: string): Promise<void> {
+    await this.redis.del(this.targetKey(target));
+  }
+
+  private async evalConsume(
+    script: string,
+    keys: string[],
+    args: number[],
+  ): Promise<ConsumeResult> {
+    const raw = (await this.redis.eval(
+      script,
+      keys.length,
+      ...keys,
+      ...args.map(String),
+    )) as unknown as [number | string, number | string, number | string];
+
+    return [Number(raw[0]), Number(raw[1]), Number(raw[2])];
+  }
+
+  private targetKey(target: string): string {
+    return `otp:rl:target:${this.digest(target)}`;
   }
 
   private async ttl(key: string): Promise<number> {

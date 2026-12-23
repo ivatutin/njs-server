@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { UseCase } from '@shared/application/use-case.interface';
 import { generateLoginHandle } from '@shared/domain/login-handle';
 import {
@@ -16,6 +16,7 @@ import { TermsNotAcceptedError } from '../../../domain/errors/terms-not-accepted
 import { IDENTITY_ADMIN, IdentityAdminPort } from '../../../domain/ports/identity-admin.port';
 import { TokenPair } from '../../../domain/ports/identity-provider.port';
 import { UserTokenMintService } from '../../services/user-token-mint.service';
+import { readRolesFromTokenPair } from '../../services/access-token-roles';
 import { SignUpPhoneCommand } from './sign-up-phone.command';
 
 /**
@@ -41,6 +42,8 @@ export interface SignUpPhoneResult {
  */
 @Injectable()
 export class SignUpPhoneUseCase implements UseCase<SignUpPhoneCommand, SignUpPhoneResult> {
+  private readonly logger = new Logger(SignUpPhoneUseCase.name);
+
   constructor(
     @Inject(VERIFICATION_TOKEN_CONSUMER)
     private readonly verification: VerificationTokenConsumer,
@@ -89,6 +92,21 @@ export class SignUpPhoneUseCase implements UseCase<SignUpPhoneCommand, SignUpPho
       phone: cmd.phone,
     });
 
+    // Роли shadow-строки: `ensureFromIdentity` создаёт её без ролей, а событие
+    // `auth.user-signed-in` phone-сценарии не публикуют. Берём роли из выданного
+    // токена — иначе новый пользователь остаётся без ролей реалма, и фронт
+    // уводит его не туда («Нет доступа», приёмка 27.10.2026).
+    await this.syncRoles(created.keycloakId, tokens);
+
     return { user, tokens };
+  }
+
+  /** Роли — следствие состоявшейся регистрации: сбой синка не превращаем в отказ. */
+  private async syncRoles(keycloakId: string, tokens: TokenPair): Promise<void> {
+    try {
+      await this.users.syncRoles({ keycloakId, roles: readRolesFromTokenPair(tokens) });
+    } catch (err) {
+      this.logger.warn(`role sync after phone sign-up failed: ${(err as Error).message}`);
+    }
   }
 }

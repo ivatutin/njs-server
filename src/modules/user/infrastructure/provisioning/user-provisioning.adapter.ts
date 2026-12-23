@@ -60,6 +60,33 @@ export class UserProvisioningAdapter implements UserProvisioning {
     return this.toView(user);
   }
 
+  /**
+   * Синхронизирует роли shadow-пользователя с ролями из access-токена.
+   *
+   * Phone-сценарии (регистрация и вход по номеру, ADR-0015) не публикуют
+   * `auth.user-signed-in`, поэтому без этого вызова у них остаются пустые роли —
+   * фронт не видит ролей реалма, и кабинет уводит не туда.
+   * Ошибку не пробрасываем: вход уже состоялся, роли — следствие.
+   */
+  async syncRoles(params: { keycloakId: string; roles: string[] }): Promise<void> {
+    const kcShort = params.keycloakId.substring(0, 8);
+    const existing = await this.userRepo.findByKeycloakId(params.keycloakId);
+
+    if (!existing) {
+      this.logger.warn(`syncRoles: no shadow user for kc=${kcShort}..., skipped`);
+      return;
+    }
+
+    const current = [...existing.roles].sort();
+    const incoming = [...params.roles].sort();
+    const same = current.length === incoming.length && current.every((r, i) => r === incoming[i]);
+    if (same) return;
+
+    existing.updateRoles(params.roles);
+    await this.userRepo.save(existing);
+    this.logger.log(`Roles synced for kc=${kcShort}...: [${params.roles.join(',')}]`);
+  }
+
   private toView(user: User): ProvisionedUser {
     return {
       id: user.id.toString(),

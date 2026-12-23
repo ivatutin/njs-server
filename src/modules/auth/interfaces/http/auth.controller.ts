@@ -144,7 +144,11 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Exchange refresh token for a new token pair' })
   @ApiResponse({ status: 200, type: TokenPairResponseDto })
-  @ApiResponse({ status: 401, description: 'Invalid or revoked refresh token' })
+  @ApiResponse({ status: 401, description: 'Invalid or revoked refresh token (invalid_grant)' })
+  @ApiResponse({
+    status: 503,
+    description: 'Keycloak is unavailable (5xx, network, timeout) — retry is allowed',
+  })
   async refresh(@Body() dto: RefreshTokenDto): Promise<TokenPairResponseDto> {
     return this.refreshTokenUC.execute(dto.refreshToken);
   }

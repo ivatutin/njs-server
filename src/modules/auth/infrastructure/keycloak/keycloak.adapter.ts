@@ -7,9 +7,10 @@ import {
 } from '../../domain/ports/identity-provider.port';
 import { InvalidCredentialsError } from '../../domain/errors/invalid-credentials.error';
 import { InvalidTokenError } from '../../domain/errors/invalid-token.error';
-import { KeycloakHttpClient } from './keycloak-http.client';
+import { isInvalidGrantError, KeycloakHttpClient } from './keycloak-http.client';
 import { KeycloakJwtVerifier } from './keycloak-jwt.verifier';
 import { filterBuiltinRealmRoles } from './realm-roles';
+import { ServiceUnavailableError } from '@shared/domain/errors/service-unavailable.error';
 
 interface KeycloakJwtPayload {
   sub?: string;
@@ -62,8 +63,14 @@ export class KeycloakAdapter implements IdentityProviderPort {
         expiresIn: data.expires_in,
       };
     } catch (err) {
-      this.logger.debug(`refresh failed: ${(err as Error).message}`);
-      throw new InvalidTokenError('Invalid refresh token');
+      // Разделяем «токен мёртв» и «Keycloak недоступен»: клиент по 401 разлогинивает,
+      // по 503 — сохраняет сессию и повторяет (решение session-lifetime, 09.12.2026).
+      if (isInvalidGrantError(err)) {
+        this.logger.debug(`refresh rejected (invalid_grant): ${(err as Error).message}`);
+        throw new InvalidTokenError('Invalid refresh token');
+      }
+      this.logger.warn(`refresh failed, Keycloak unavailable: ${(err as Error).message}`);
+      throw new ServiceUnavailableError('Keycloak is unavailable, retry is allowed');
     }
   }
 

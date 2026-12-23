@@ -91,11 +91,19 @@ flowchart LR
 | `otp:call:<check_id>` | `id` челленджа | 5 мин (`CALL_WINDOW_SECONDS = 300`) | обратный звонок: обратный индекс `check_id` → челлендж (читает вебхук провайдера) |
 | `otp:claim:<challengeId>` | `1` (флаг `SET NX`) | 10 мин (`VERIFICATION_TOKEN_TTL_SECONDS = 600`) | звонок: гарантия, что `verificationToken` выдаётся **один раз** при гонке «вебхук + polling» |
 | `otp:rl:cooldown:<sha256(target)>` | `1` | 60 с | антиспам на цель |
-| `otp:rl:target:<sha256(target)>` / `otp:rl:ip:<ip>` | счётчики | 1 час | 3/час на цель, 10/час на IP |
+| `otp:rl:target:<sha256(target)>` / `otp:rl:ip:<ip>` | счётчики | 1 час | 5/час на цель, 10/час на IP |
 | `otp:verification:<token>` | `{target, purpose}` | 10 мин | `otp/verify` → sign-up/sign-in/set-password |
 | `ciba:mint:<binding_message>` | `{loginHint, keycloakId, purpose}` | 180 с | минт → CIBA-канал (`GETDEL`) |
 
 **PII в ключах не пишем**: email/телефон или хешируются (`sha256`), или не попадают в ключ вовсе (`sub`, `challengeId`).
+
+**Лимиты OTP (поправка ADR-0011, 27.10.2026).** `otp:rl:target` — 5 отправок в час на номер,
+`otp:rl:ip` — 10 в час на IP, cooldown — 60 с. Проверка квоты идёт **до** инкремента (Lua в
+`redis-otp.rate-limiter.ts`), поэтому отказанная попытка квоту не тратит. Успешное подтверждение
+(код в `VerifyOtpUseCase`, звонок в `PhoneCallRefresher`, смена контакта в `OtpChallengesAdapter`)
+удаляет `otp:rl:target` — владение номером доказано, «долг» не копится; cooldown при этом
+не сбрасывается. Ответ `422 OtpRateLimited` всегда содержит `details.retryAfter`, и фронт
+показывает конкретное время ожидания.
 
 ## 3. Вход по email и паролю (`POST /auth/sign-in`)
 
@@ -239,7 +247,7 @@ sequenceDiagram
     participant SMS as SMS.ru / dev-SMS
 
     FE->>API: POST /auth/otp/send {channel: phone, target, purpose}
-    API->>RD: лимиты: cooldown 60 c, 3/час target, 10/час IP
+    API->>RD: лимиты: cooldown 60 c, 5/час target, 10/час IP
     API->>PG: есть ли такой телефон (CONTACT_LOOKUP)
     alt purpose=sign-up и телефон занят
         API-->>FE: 409 ContactAlreadyExists
@@ -282,7 +290,7 @@ sequenceDiagram
     participant P as SMS.ru callcheck
 
     FE->>API: POST /auth/phone/call {phone, purpose}
-    API->>RD: лимиты (cooldown 60 с, 3/час номер, 10/час IP)
+    API->>RD: лимиты (cooldown 60 с, 5/час номер, 10/час IP)
     API->>PG: занят ли номер (CONTACT_LOOKUP)
     alt purpose=sign-up и номер занят
         API-->>FE: 409 ContactAlreadyExists
@@ -350,6 +358,25 @@ sequenceDiagram
 - «сам себе решатель» не превращается в «выдать токены любому»: подтверждаем только заявку, которую сами создали (`binding_message` из Redis + совпадение `sub`), и заявка одноразовая;
 - `login_hint` — **handle**, телефон в Keycloak не уезжает;
 - первый минт после простоя медленнее (прогрев KC/CIBA), тёплый — 5–7 с: это пол по `interval` из `backchannel-auth` (см. `LOCAL_DEV.md`).
+
+### 8a. Anti-enumeration и `404 PhoneNotRegistered` (v1.12)
+
+`POST /auth/sign-in/phone` проверяет `verificationToken` **до** поиска аккаунта
+(`SignInPhoneUseCase`, порядок строк неизменен):
+
+| Ситуация | Ответ |
+|---|---|
+| Нет/протух токен | `422 VerificationTokenExpired` (аккаунт не ищем — существование не раскрывается) |
+| Токен есть, но purpose/target не те | `422 VerificationTokenInvalid` |
+| Токен валиден, номер **не** зарегистрирован | **`404 PhoneNotRegistered`** (v1.12): владение номером доказано, скрывать нечего |
+| Токен валиден, номер зарегистрирован | токены + `syncRoles` |
+
+- до подтверждения владения поведение прежнее: challenge выдаётся одинаково для известного и неизвестного
+  номера (anti-enumeration не ослаблен);
+- `verificationToken` одноразовый и к моменту `404` уже израсходован — регистрация потребует нового
+  подтверждения (переиспользование токена — отдельное решение, вариант C);
+- фронт: на входе появляется «Зарегистрироваться с этим номером» → `/auth/register?method=phone&phone=…`
+  (вкладка «Телефон» + подставленный номер).
 
 ## 9. Смена контакта: `request` → `verify` (ADR-0017)
 

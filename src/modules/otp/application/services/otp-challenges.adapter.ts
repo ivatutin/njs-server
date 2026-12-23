@@ -104,6 +104,9 @@ export class OtpChallengesAdapter implements OtpChallenges {
     }
 
     await this.store.deleteById(challenge.id);
+
+    // Код подтверждён — квота отправок на контакт сбрасывается (ADR-0011, поправка 27.10.2026).
+    await this.rateLimiter.reset(challenge.target);
   }
 
   /** Порт принимает только сценарии OTP-контекста — неизвестный purpose это ошибка вызова. */

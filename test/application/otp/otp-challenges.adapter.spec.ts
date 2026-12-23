@@ -42,6 +42,7 @@ describe('OtpChallengesAdapter (shared-порт смены контакта, ADR
     } as unknown as jest.Mocked<OtpChallengeStore>;
     rateLimiter = {
       consume: jest.fn().mockResolvedValue({ allowed: true }),
+      reset: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<OtpRateLimiter>;
     hasher = {
       hash: jest.fn().mockResolvedValue('hash-1'),

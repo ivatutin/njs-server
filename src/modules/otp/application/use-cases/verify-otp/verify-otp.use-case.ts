@@ -7,6 +7,7 @@ import {
   OtpChallengeStore,
 } from '../../../domain/ports/otp-challenge-store.port';
 import { OTP_HASHER, OtpHasher } from '../../../domain/ports/otp-hasher.port';
+import { OTP_RATE_LIMITER, OtpRateLimiter } from '../../../domain/ports/otp-rate-limiter.port';
 import {
   VERIFICATION_TOKEN_ISSUER,
   VerificationTokenIssuer,
@@ -31,6 +32,7 @@ export class VerifyOtpUseCase implements UseCase<VerifyOtpCommand, OtpVerificati
     @Inject(OTP_CHALLENGE_STORE) private readonly store: OtpChallengeStore,
     @Inject(OTP_HASHER) private readonly hasher: OtpHasher,
     @Inject(VERIFICATION_TOKEN_ISSUER) private readonly tokens: VerificationTokenIssuer,
+    @Inject(OTP_RATE_LIMITER) private readonly rateLimiter: OtpRateLimiter,
   ) {}
 
   async execute(cmd: VerifyOtpCommand): Promise<OtpVerificationResult> {
@@ -57,6 +59,11 @@ export class VerifyOtpUseCase implements UseCase<VerifyOtpCommand, OtpVerificati
     }
 
     await this.store.deleteById(challenge.id);
+
+    // Владение номером доказано → часовая квота отправок на этот номер сбрасывается
+    // (ADR-0011, поправка 27.10.2026): иначе живой пользователь, ошибшийся номером
+    // пару раз, «доигрывает» лимит до конца часа и не может ни войти, ни зарегистрироваться.
+    await this.rateLimiter.reset(challenge.target);
 
     const verificationToken = await this.tokens.issue({
       target: challenge.target,
