@@ -81,3 +81,4 @@ External resources.
 | [0013](./0013-keycloak-issuer-and-public-url.md) | Issuer Keycloak и публичный адрес (KC_HOSTNAME vs KEYCLOAK_URL) | Accepted |
 | [0014](./0014-phone-verification-otp-and-call.md) | Верификация телефона: SMS-код + обратный звонок (SMS.ru callcheck) | Accepted |
 | [0028](./0028-logging-and-audit.md) | Логирование и аудит: политика, ротация, разделение задач (шаг 1) | Accepted |
+| [0029](./0029-keycloak-theme-ru.md) | Тема Keycloak: русский интерфейс и письма + возврат на сайт | Accepted |

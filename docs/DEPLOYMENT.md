@@ -367,6 +367,21 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d app
    - **Realm settings → Security defenses → Password policy** (например
      `length(10) and notUsername`) — иначе `422 PasswordPolicyViolation` не возникнет.
 
+7. **Тема входа и писем (ADR-0029) — применяется скриптом, сама не включается.**
+   Образ Keycloak уже содержит тему `app` и скрипт (`docker/keycloak/`); после создания
+   реалма запусти (идемпотентно, можно повторять):
+
+```bash
+docker compose exec -T keycloak /opt/keycloak/bin/setup-realm-ui.sh
+```
+
+   Скрипт выставляет `loginTheme=app`, `emailTheme=app`, русский язык
+   (`defaultLocale=ru`, `supportedLocales=[ru,en]`), `displayName` и ссылку
+   «← Вернуться на сайт» из `APP_SITE_URL`/`APP_SITE_NAME` (compose-переменные
+   `keycloak.environment`, дефолты — `http://localhost:3000` и `App`).
+   Проверка: страница входа на русском с футером «← Вернуться на …»; письма Keycloak —
+   с подписью и ссылкой на сайт. Пересборка образа Keycloak занимает ~40 с.
+
 > **Issuer и публичный адрес.** Keycloak подписывает токены (`iss`) и генерирует ссылки в
 > письмах от адреса, которым **себя считает** — `KC_HOSTNAME`. Приложение обращается к нему
 > по внутреннему `KEYCLOAK_URL`, а ожидаемый `iss` задаётся отдельно переменной

@@ -26,6 +26,15 @@ FROM ${KEYCLOAK_IMAGE}
 
 COPY --from=builder /opt/keycloak/ /opt/keycloak/
 
+# Кастомная тема (логин + письма): русский интерфейс и ссылки на сайт (ADR-0029).
+# Кладём в themes/app — штатное место поиска тем; parent=keycloak/base, поэтому
+# вид и разметка остаются штатными, переопределены только футер и стили.
+COPY --chown=keycloak:root docker/keycloak/themes/ /opt/keycloak/themes/
+
+# Идемпотентная настройка реалма: тема, язык, отображаемое имя, ссылки на сайт.
+# Запуск: docker compose exec -T keycloak /opt/keycloak/bin/setup-realm-ui.sh
+COPY --chown=keycloak:root docker/keycloak/setup-realm-ui.sh /opt/keycloak/bin/setup-realm-ui.sh
+
 # Рантайм-опции (KC_DB_URL, KC_DB_USERNAME/PASSWORD, bootstrap-админ, heap)
 # приходят из docker-compose.yml — в образ не зашиваем
 ENV KC_DB=postgres

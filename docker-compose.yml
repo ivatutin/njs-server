@@ -101,6 +101,12 @@ services:
       # phone-пользователя, Keycloak зовёт наш внутренний эндпоинт. Порт/префикс —
       # те же, что у app-backend внутри сети compose.
       KC_SPI_CIBA_AUTH_CHANNEL__CIBA_HTTP_AUTH_CHANNEL__HTTP_AUTHENTICATION_CHANNEL_URI: ${CIBA_CHANNEL_URL:-http://app-backend:${APP_PORT:-3001}/${APP_PATH_PREFIX:-api/v1}/internal/ciba/channel}
+      # Тема входа/писем (ADR-0029): читает setup-realm-ui.sh (`/opt/keycloak/bin/`),
+      # сюда их прокидывает compose. BACKEND env.validation их не требует — это
+      # переменные Keycloak/compose.
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-app}
+      APP_SITE_URL: ${APP_SITE_URL:-http://localhost:3000}
+      APP_SITE_NAME: ${APP_SITE_NAME:-App}
       KC_DB_USERNAME: ${POSTGRES_USER:-postgres}
       KC_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       KC_HEALTH_ENABLED: "true"

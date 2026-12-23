@@ -1,0 +1,28 @@
+/*
+ * Дополнения к штатной странице входа Keycloak (ADR-0029).
+ *
+ * Правило: не переопределяем layout, только тональность — ссылка в футере и
+ * «спокойные» размеры. Всё остальное остаётся штатным (PatternFly), чтобы обновление
+ * Keycloak не ломало вид.
+ */
+
+.app-footer {
+  margin-top: 1.25rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  text-align: center;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.app-footer__link {
+  /* Keycloak по умолчанию красит ссылки в синий — приводим к акценту. */
+  color: #0f766e;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.app-footer__link:hover,
+.app-footer__link:focus {
+  text-decoration: underline;
+}
