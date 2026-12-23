@@ -48,7 +48,13 @@ export class RedisChangeTokenStore implements ChangeTokenStore {
       keycloakId: params.keycloakId,
       channel: params.channel,
       target: params.target,
+      newMethod: params.newMethod,
       oldTarget: params.oldTarget ?? null,
+      oldMethod: params.oldMethod ?? null,
+      newCallTo: params.newCallTo ?? null,
+      oldCallTo: params.oldCallTo ?? null,
+      oldVerified: false,
+      expiresAt: new Date(Date.now() + CHANGE_TOKEN_TTL_SECONDS * 1000).toISOString(),
       requiresOldChallenge: params.requiresOldChallenge,
       newChallengeId: params.newChallengeId,
       oldChallengeId: params.oldChallengeId ?? null,
@@ -79,6 +85,18 @@ export class RedisChangeTokenStore implements ChangeTokenStore {
 
   async markApplied(token: string): Promise<void> {
     await this.updateStatus(token, { status: 'applied' });
+  }
+
+  /**
+   * Шаг 1 мастера пройден: текущий контакт подтверждён (ADR-0017 ред. 5).
+   * Идемпотентно; TTL записи сохраняется, слот активной смены не освобождается.
+   */
+  async markOldVerified(token: string): Promise<void> {
+    const record = await this.find(token);
+    if (!record || record.oldVerified === true) return;
+
+    const updated: ContactChangeRecord = { ...record, oldVerified: true };
+    await this.redis.set(this.recordKey(token), JSON.stringify(updated), 'KEEPTTL');
   }
 
   async markFailed(token: string, reason: string): Promise<void> {

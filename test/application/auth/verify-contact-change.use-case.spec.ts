@@ -14,6 +14,7 @@ import { IdentityAdminPort } from '../../../src/modules/auth/domain/ports/identi
 import { RevokeUserAccessUseCase } from '../../../src/modules/auth/application/use-cases/revoke-user-access/revoke-user-access.use-case';
 import { ContactChangeNotifier } from '../../../src/shared/application/contact-change-notifier.interface';
 import { UserNotFoundError } from '../../../src/shared/domain/errors/user-not-found.error';
+import { OldContactNotVerifiedError } from '../../../src/shared/domain/errors/old-contact-not-verified.error';
 
 const KC_ID = 'f5c78c0c-0d91-49e8-bd4e-d3c02295ddcf';
 
@@ -22,7 +23,9 @@ function record(overrides: Partial<ContactChangeRecord> = {}): ContactChangeReco
     keycloakId: KC_ID,
     channel: 'email',
     target: 'new@example.com',
+    newMethod: 'otp',
     oldTarget: 'old@example.com',
+    oldMethod: 'otp',
     requiresOldChallenge: true,
     newChallengeId: 'ch-new',
     oldChallengeId: 'ch-old',
@@ -64,6 +67,7 @@ describe('VerifyContactChangeUseCase (ADR-0017, шаг 2)', () => {
       find: jest.fn().mockResolvedValue(record()),
       hasActive: jest.fn(),
       markApplied: jest.fn(),
+      markOldVerified: jest.fn(),
       markFailed: jest.fn(),
       remove: jest.fn(),
       consumeUserQuota: jest.fn(),
@@ -145,16 +149,18 @@ describe('VerifyContactChangeUseCase (ADR-0017, шаг 2)', () => {
       new VerifyContactChangeCommand(KC_ID, 'tok', '123456', '654321'),
     );
 
+    // Контракт v1.10: текущий контакт подтверждается первым (шаг 1 мастера).
     expect(challenges.verify).toHaveBeenNthCalledWith(1, {
-      target: 'new@example.com',
-      purpose: 'change-contact-new',
-      code: '123456',
-    });
-    expect(challenges.verify).toHaveBeenNthCalledWith(2, {
       target: 'old@example.com',
       purpose: 'change-contact-old',
       code: '654321',
     });
+    expect(challenges.verify).toHaveBeenNthCalledWith(2, {
+      target: 'new@example.com',
+      purpose: 'change-contact-new',
+      code: '123456',
+    });
+    expect(changes.markOldVerified).toHaveBeenCalledWith('tok');
     expect(contacts.applyVerifiedChange).toHaveBeenCalledWith({
       keycloakId: KC_ID,
       email: 'new@example.com',
@@ -179,6 +185,33 @@ describe('VerifyContactChangeUseCase (ADR-0017, шаг 2)', () => {
     const keycloakOrder = identityAdmin.updateContacts.mock.invocationCallOrder[0];
     expect(revokeOrder).toBeLessThan(applyOrder);
     expect(applyOrder).toBeLessThan(keycloakOrder);
+  });
+
+  it('шаг 1 не пройден и oldCode не передан — OldContactNotVerified без применения', async () => {
+    // Контракт v1.10: перескочить подтверждение текущего контакта нельзя.
+    await expect(
+      useCase.execute(new VerifyContactChangeCommand(KC_ID, 'tok', '123456')),
+    ).rejects.toThrow(OldContactNotVerifiedError);
+
+    expect(challenges.verify).not.toHaveBeenCalled();
+    expect(contacts.applyVerifiedChange).not.toHaveBeenCalled();
+  });
+
+  it('шаг 1 пройден ранее (oldVerified) — второй код не требуется', async () => {
+    changes.find.mockResolvedValue(record({ oldVerified: true }));
+
+    await useCase.execute(new VerifyContactChangeCommand(KC_ID, 'tok', '123456'));
+
+    expect(challenges.verify).toHaveBeenCalledTimes(1);
+    expect(challenges.verify).toHaveBeenCalledWith({
+      target: 'new@example.com',
+      purpose: 'change-contact-new',
+      code: '123456',
+    });
+    expect(contacts.applyVerifiedChange).toHaveBeenCalledWith({
+      keycloakId: KC_ID,
+      email: 'new@example.com',
+    });
   });
 
   it('смена телефона: в Keycloak уходит атрибут, второй код — только если требуется', async () => {

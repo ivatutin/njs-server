@@ -191,6 +191,8 @@ describe('DomainError.code', () => {
         .map(([, ErrorClass]) => new ErrorClass('boom').code);
 
       expect([...new Set(codes)].sort()).toEqual([
+        // контракт v1.10: шаги мастера смены контакта (ADR-0017 ред. 5)
+        'CallVerificationPending',
         // Phase 4 (ADR-0017 §5): смена контакта — changeToken и одна активная смена на пользователя
         'ChangeTokenExpired',
         'ContactAlreadyExists',
@@ -198,6 +200,8 @@ describe('DomainError.code', () => {
         'InvalidContacts',
         'InvalidCredentials',
         'InvalidToken',
+        // контракт v1.10: применение смены без подтверждения текущего контакта
+        'OldContactNotVerified',
         'OtpExpired',
         'OtpInvalid',
         'OtpRateLimited',

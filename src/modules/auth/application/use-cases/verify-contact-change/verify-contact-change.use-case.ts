@@ -11,6 +11,7 @@ import {
   ContactChangeNotifier,
 } from '@shared/application/contact-change-notifier.interface';
 import { UserNotFoundError } from '@shared/domain/errors/user-not-found.error';
+import { OldContactNotVerifiedError } from '@shared/domain/errors/old-contact-not-verified.error';
 import { maskEmail, maskPhone } from '@shared/domain/target-mask';
 import { ChangeTokenExpiredError } from '../../../domain/errors/change-token-expired.error';
 import { ContactChangeUnavailableError } from '../../../domain/errors/contact-change-unavailable.error';
@@ -19,6 +20,7 @@ import {
   CHANGE_TOKEN_STORE,
   ChangeTokenStore,
   ContactChangeRecord,
+  ContactVerificationMethod,
 } from '../../../domain/ports/change-token-store.port';
 import { RevokeUserAccessUseCase } from '../revoke-user-access/revoke-user-access.use-case';
 import { RevokeUserAccessCommand } from '../revoke-user-access/revoke-user-access.command';
@@ -84,20 +86,28 @@ export class VerifyContactChangeUseCase implements UseCase<
       throw new ServiceUnavailableException('Contact change is in a failed state');
     }
 
-    // 1. Коды: новый контакт — обязателен, старый — когда его требует смена.
-    await this.challenges.verify({
-      target: record.target,
-      purpose: 'change-contact-new',
-      code: cmd.newCode,
-    });
-    if (record.requiresOldChallenge) {
-      // Пустой `oldCode` доходит до порта и штатно отвечает `OtpInvalid` (хеш не сойдётся).
-      await this.challenges.verify({
-        target: record.oldTarget ?? '',
-        purpose: 'change-contact-old',
-        code: cmd.oldCode ?? '',
-      });
+    // 1. Шаг 1 мастера — текущий контакт (ADR-0017 ред. 5, контракт v1.10).
+    //    Обычно он уже подтверждён через `verify-old`; `oldCode` принимаем для обратной
+    //    совместимости со старым клиентом. Без подтверждения смену не применяем.
+    if (record.requiresOldChallenge && record.oldVerified !== true) {
+      if (!cmd.oldCode) throw new OldContactNotVerifiedError();
+
+      await this.verifyChallenge(
+        record.oldTarget ?? '',
+        'change-contact-old',
+        record.oldMethod ?? 'otp',
+        cmd.oldCode,
+      );
+      await this.changes.markOldVerified(cmd.changeToken);
     }
+
+    // 2. Шаг 2 — новый контакт: код из письма/SMS либо подтверждённый звонок.
+    await this.verifyChallenge(
+      record.target,
+      'change-contact-new',
+      record.newMethod,
+      cmd.newCode ?? null,
+    );
 
     const before = await this.contacts.find(record.keycloakId);
     if (!before) throw new UserNotFoundError(`keycloakId=${record.keycloakId}`);
@@ -147,6 +157,26 @@ export class VerifyContactChangeUseCase implements UseCase<
     await this.notifySafe(record, before);
 
     return { user: applied };
+  }
+
+  /**
+   * Подтверждение одного контакта способом, зафиксированным в смене (ADR-0026):
+   * - `otp` — код из SMS/письма (`OtpInvalid`/`OtpExpired` при ошибке);
+   * - `call` — дозвон подтверждён провайдером, челлендж закрывается одноразово
+   *   (`OtpExpired`, если звонка ещё не было или окно истекло).
+   */
+  private async verifyChallenge(
+    target: string,
+    purpose: 'change-contact-new' | 'change-contact-old',
+    method: ContactVerificationMethod,
+    code: string | null,
+  ): Promise<void> {
+    if (method === 'call') {
+      await this.challenges.consumeCall({ target, purpose });
+      return;
+    }
+
+    await this.challenges.verify({ target, purpose, code: code ?? '' });
   }
 
   private async notifySafe(

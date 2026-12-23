@@ -10,6 +10,12 @@ export const CHANGE_USER_WINDOW_SECONDS = 86_400;
 export type ContactChangeChannel = 'email' | 'phone';
 
 /**
+ * Способ подтверждения контакта (ADR-0026): код (email/SMS) или обратный звонок.
+ * Для `email` всегда `otp`; для телефона — по настройкам приложения.
+ */
+export type ContactVerificationMethod = 'otp' | 'call';
+
+/**
  * Состояние смены:
  * - `pending` — коды отправлены, смена не применена (в этом состоянии живёт и неудачная попытка
  *   с удачной компенсацией: по B2-1 `503` означает «ничего не применено, повтор разрешён»);
@@ -25,8 +31,23 @@ export interface ContactChangeRecord {
   channel: ContactChangeChannel;
   /** Новое значение контакта (нормализованное). PII: в логи не пишем, живёт только TTL токена. */
   target: string;
+  /** Способ подтверждения **нового** контакта (ADR-0026). */
+  newMethod: ContactVerificationMethod;
   /** Контакт, на который ушёл второй код (старый или другой подтверждённый), если он нужен. */
   oldTarget: string | null;
+  /** Способ подтверждения **старого** контакта: может отличаться от нового (SMS выкл → звонок). */
+  oldMethod: ContactVerificationMethod | null;
+  /** Номер для звонка по новому контакту (только `newMethod='call'`). */
+  newCallTo?: string | null;
+  /** Номер для звонка по старому контакту (только `oldMethod='call'`). */
+  oldCallTo?: string | null;
+  /**
+   * Шаг 1 мастера пройден: текущий контакт подтверждён (ADR-0017 ред. 5, контракт v1.10).
+   * Без этого флага финальный `verify` отвечает `422 OldContactNotVerified`.
+   */
+  oldVerified?: boolean;
+  /** Когда истекает сама смена (ISO): фронт показывает «сессия истечёт через …». */
+  expiresAt?: string;
   requiresOldChallenge: boolean;
   newChallengeId: string;
   oldChallengeId: string | null;
@@ -44,7 +65,11 @@ export interface CreateContactChangeParams {
   keycloakId: string;
   channel: ContactChangeChannel;
   target: string;
+  newMethod: ContactVerificationMethod;
   oldTarget?: string | null;
+  oldMethod?: ContactVerificationMethod | null;
+  newCallTo?: string | null;
+  oldCallTo?: string | null;
   requiresOldChallenge: boolean;
   newChallengeId: string;
   oldChallengeId?: string | null;
@@ -72,6 +97,12 @@ export interface ChangeTokenStore {
 
   /** Помечает смену применённой и освобождает слот активной смены (запись живёт до TTL). */
   markApplied(token: string): Promise<void>;
+
+  /**
+   * Отмечает пройденным **шаг 1** мастера: текущий контакт подтверждён
+   * (ADR-0017 ред. 5). Идемпотентно, слот активной смены не освобождает.
+   */
+  markOldVerified(token: string): Promise<void>;
 
   /** Инцидент (компенсация не удалась): статус `failed` + причина + освобождение слота активной смены. */
   markFailed(token: string, reason: string): Promise<void>;

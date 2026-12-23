@@ -463,6 +463,46 @@ stateDiagram-v2
 - второй код обязателен, если есть подтверждённый контакт (иначе украденный пароль = захват аккаунта);
 - `shadow` — источник правды по контактам, Keycloak приводится к нему; расхождения лечит drift-детектор (§12).
 
+### 9a. Мастер из двух шагов (v1.10, ред. 5): `verify-old` → `verify`
+
+Причина: при добавлении email к phone-аккаунту оба подтверждения требовались **одновременно**. Код на новый
+контакт жил 5 минут, а шаг со звонком со старого номера съедал это время; при этом «ещё не позвонили» отдавалось
+как `OtpExpired` («OTP challenge expired or not found»), а перевыпуска кода без отмены всей смены не было.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant FE as Клиент
+    participant API as AccountSecurityController
+    participant RD as Redis
+    participant CH as Каналы (SMS/email/call)
+
+    FE->>API: POST /users/me/contact-change/verify-old {changeToken, oldCode?}
+    API->>RD: запись смены (pending?) → ChangeTokenExpired
+    API->>CH: oldMethod=call → consumeCall (провайдер) | otp → verify(oldCode)
+    alt звонок ещё не зафиксирован
+        API-->>FE: 422 CallVerificationPending {retryAfter}
+    else подтверждено
+        API->>RD: oldVerified=true (KEEPTTL)
+        API-->>FE: 200 {oldVerified: true, alreadyVerified}
+    end
+
+    FE->>API: POST /users/me/contact-change/resend {changeToken}
+    API->>CH: перевыпуск подтверждения НОВОГО контакта (тот же способ)
+    API-->>FE: 200 {newChallengeId, newMethod, newCallTo, expiresAt}
+
+    FE->>API: POST /users/me/contact-change/verify {changeToken, newCode?}
+    API->>RD: oldVerified? иначе 422 OldContactNotVerified
+    API-->>FE: 200 (применение смены — как в §9)
+```
+
+- TTL челленджей `change-contact-*` — **10 минут** (`CONTACT_CHANGE_CHALLENGE_TTL_SECONDS`): равно TTL записи смены.
+  Звонковое окно провайдера не меняем — если новый контакт тоже телефон, его звонок можно перевыпустить через `resend`;
+- `oldVerified` хранится в записи смены (`auth:change:<sha256>`), поэтому шаг 1 не сбрасывается перезагрузкой вкладки;
+- `GET .../status` отдаёт `oldVerified`, `newVerified`, маскированные контакты и оба `callTo` — фронт рисует шаг,
+  не запоминая состояние сам;
+- обратная совместимость: `verify` с `oldCode` по-прежнему закрывает шаг 1 сам (старый клиент не ломается).
+
 ## 10. Пароли: reauth / смена / установка / «забыл»
 
 ```mermaid

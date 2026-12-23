@@ -40,6 +40,9 @@ import { ResendVerifyEmailUseCase } from './application/use-cases/resend-verify-
 import { ForgotPasswordUseCase } from './application/use-cases/forgot-password/forgot-password.use-case';
 import { RequestContactChangeUseCase } from './application/use-cases/request-contact-change/request-contact-change.use-case';
 import { ContactDriftDetectorService } from './application/services/contact-drift-detector.service';
+import { GetContactChangeStatusUseCase } from './application/use-cases/get-contact-change-status/get-contact-change-status.use-case';
+import { ConfirmOldContactUseCase } from './application/use-cases/confirm-old-contact/confirm-old-contact.use-case';
+import { ResendContactChangeUseCase } from './application/use-cases/resend-contact-change/resend-contact-change.use-case';
 import { VerifyContactChangeUseCase } from './application/use-cases/verify-contact-change/verify-contact-change.use-case';
 import { CancelContactChangeUseCase } from './application/use-cases/cancel-contact-change/cancel-contact-change.use-case';
 import { LogoutAllUseCase } from './application/use-cases/logout-all/logout-all.use-case';
@@ -79,6 +82,9 @@ import { RolesGuard } from './interfaces/http/guards/roles.guard';
     ResendVerifyEmailUseCase,
     ForgotPasswordUseCase,
     RequestContactChangeUseCase,
+    GetContactChangeStatusUseCase,
+    ConfirmOldContactUseCase,
+    ResendContactChangeUseCase,
     VerifyContactChangeUseCase,
     CancelContactChangeUseCase,
     // Долг после Auth v1 (ADR-0017 §3): сверка контактов shadow ↔ Keycloak + идемпотентная самопочинка

@@ -10,12 +10,17 @@ import {
   PHONE_VERIFICATION_POLICY,
   PhoneVerificationPolicy,
 } from '@shared/application/phone-verification-policy.interface';
+import { CallVerificationPendingError } from '@shared/domain/errors/call-verification-pending.error';
 import { OtpChallenge } from '../../domain/entities/otp-challenge.entity';
 import { OtpExpiredError } from '../../domain/errors/otp-expired.error';
 import { OtpInvalidError } from '../../domain/errors/otp-invalid.error';
 import { OtpRateLimitedError } from '../../domain/errors/otp-rate-limited.error';
 import { generateOtpCode } from '../../domain/otp-code';
-import { isOtpPurpose, OtpPurpose } from '../../domain/otp-policy';
+import {
+  CONTACT_CHANGE_CHALLENGE_TTL_SECONDS,
+  isOtpPurpose,
+  OtpPurpose,
+} from '../../domain/otp-policy';
 import {
   OTP_CHALLENGE_STORE,
   OtpChallengeStore,
@@ -76,6 +81,11 @@ export class OtpChallengesAdapter implements OtpChallenges {
       target: params.target,
       purpose,
       codeHash: await this.hasher.hash(code),
+      // Смена контакта — двухшаговый сценарий (ADR-0017 ред. 5): коду на новый контакт
+      // нужно дожить до второго шага, пока пользователь подтверждает текущий.
+      ...(purpose.startsWith('change-contact')
+        ? { ttlSeconds: CONTACT_CHANGE_CHALLENGE_TTL_SECONDS }
+        : {}),
     });
     await this.store.save(challenge);
 
@@ -190,6 +200,16 @@ export class OtpChallengesAdapter implements OtpChallenges {
     if (!challenge) throw new OtpExpiredError();
 
     const status = await this.pollCall({ target: params.target, purpose });
+
+    // Отдельный код для «ещё не позвонили» (контракт v1.10): раньше такой случай отдавал
+    // `OtpExpired` с текстом про OTP-код, которого в звонковом сценарии нет.
+    if (status === 'pending') {
+      const secondsLeft = Math.max(
+        1,
+        Math.round((challenge.expiresAt.getTime() - Date.now()) / 1000),
+      );
+      throw new CallVerificationPendingError(secondsLeft);
+    }
     if (status !== 'verified') throw new OtpExpiredError();
 
     // Одноразовость: подтверждённый звонок закрывает челлендж, повторная смена

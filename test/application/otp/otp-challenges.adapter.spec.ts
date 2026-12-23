@@ -5,6 +5,7 @@ import { OtpChallenge } from '../../../src/modules/otp/domain/entities/otp-chall
 import { OtpExpiredError } from '../../../src/modules/otp/domain/errors/otp-expired.error';
 import { OtpInvalidError } from '../../../src/modules/otp/domain/errors/otp-invalid.error';
 import { OtpRateLimitedError } from '../../../src/modules/otp/domain/errors/otp-rate-limited.error';
+import { CallVerificationPendingError } from '../../../src/shared/domain/errors/call-verification-pending.error';
 import { EmailSender } from '../../../src/modules/otp/domain/ports/email-sender.port';
 import { OtpChallengeStore } from '../../../src/modules/otp/domain/ports/otp-challenge-store.port';
 import { OtpHasher } from '../../../src/modules/otp/domain/ports/otp-hasher.port';
@@ -147,9 +148,15 @@ describe('OtpChallengesAdapter (shared-порт смены контакта, ADR
       store.findById.mockResolvedValue(callChallenge);
       refresher.refreshStatus.mockResolvedValue('pending');
 
-      await expect(
-        adapter.consumeCall({ target: '+79991234567', purpose: PURPOSE }),
-      ).rejects.toThrow(OtpExpiredError);
+      // Контракт v1.10: «ещё не позвонили» — отдельный код с retryAfter, а не «OTP expired».
+      const error = await adapter
+        .consumeCall({ target: '+79991234567', purpose: PURPOSE })
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(CallVerificationPendingError);
+      expect((error as CallVerificationPendingError).code).toBe('CallVerificationPending');
+      expect((error as CallVerificationPendingError).details).toMatchObject({
+        retryAfter: expect.any(Number),
+      });
       expect(store.deleteById).not.toHaveBeenCalled();
     });
   });

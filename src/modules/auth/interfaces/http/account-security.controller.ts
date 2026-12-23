@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { TokenClaims } from '@shared/domain/token-claims';
@@ -20,7 +20,20 @@ import { RequestContactChangeCommand } from '../../application/use-cases/request
 import { RequestContactChangeUseCase } from '../../application/use-cases/request-contact-change/request-contact-change.use-case';
 import { VerifyContactChangeCommand } from '../../application/use-cases/verify-contact-change/verify-contact-change.command';
 import { VerifyContactChangeUseCase } from '../../application/use-cases/verify-contact-change/verify-contact-change.use-case';
+import { GetContactChangeStatusCommand } from '../../application/use-cases/get-contact-change-status/get-contact-change-status.command';
+import { GetContactChangeStatusUseCase } from '../../application/use-cases/get-contact-change-status/get-contact-change-status.use-case';
+import { ConfirmOldContactCommand } from '../../application/use-cases/confirm-old-contact/confirm-old-contact.command';
+import { ConfirmOldContactUseCase } from '../../application/use-cases/confirm-old-contact/confirm-old-contact.use-case';
+import { ResendContactChangeCommand } from '../../application/use-cases/resend-contact-change/resend-contact-change.command';
+import { ResendContactChangeUseCase } from '../../application/use-cases/resend-contact-change/resend-contact-change.use-case';
 import { CancelContactChangeDto } from './dto/cancel-contact-change.dto';
+import {
+  ConfirmOldContactDto,
+  ConfirmOldContactResponseDto,
+  ContactChangeStatusResponseDto,
+  ResendContactChangeDto,
+  ResendContactChangeResponseDto,
+} from './dto/contact-change-status-response.dto';
 import { RequestContactChangeDto } from './dto/request-contact-change.dto';
 import {
   RequestContactChangeResponseDto,
@@ -48,6 +61,9 @@ export class AccountSecurityController {
     private readonly requestContactChangeUC: RequestContactChangeUseCase,
     private readonly verifyContactChangeUC: VerifyContactChangeUseCase,
     private readonly cancelContactChangeUC: CancelContactChangeUseCase,
+    private readonly getContactChangeStatusUC: GetContactChangeStatusUseCase,
+    private readonly confirmOldContactUC: ConfirmOldContactUseCase,
+    private readonly resendContactChangeUC: ResendContactChangeUseCase,
     private readonly logoutAllUC: LogoutAllUseCase,
   ) {}
 
@@ -131,9 +147,78 @@ export class AccountSecurityController {
         dto.channel,
         dto.newValue,
         resolveClientIp(request),
+        dto.method,
       ),
     );
     return toRequestContactChangeResponse(result);
+  }
+
+  @Get('contact-change/:changeToken/status')
+  @ApiOperation({
+    summary: 'Poll own contact change status',
+    description:
+      'Состояние смены контакта (контракт v1.9, ADR-0026). Нужно там, где подтверждение идёт ' +
+      'обратным звонком: `code` в `newStatus`/`oldStatus` означает «ждём ввод кода, поллинг не нужен», ' +
+      '`none` — второго подтверждения нет. Чужой/просроченный токен отвечает 422 ChangeTokenExpired.',
+  })
+  @ApiResponse({ status: 200, type: ContactChangeStatusResponseDto })
+  @ApiResponse({ status: 401, description: 'InvalidToken' })
+  @ApiResponse({ status: 422, description: 'ChangeTokenExpired' })
+  async contactChangeStatus(
+    @CurrentUser() user: TokenClaims,
+    @Param('changeToken') changeToken: string,
+  ): Promise<ContactChangeStatusResponseDto> {
+    return this.getContactChangeStatusUC.execute(
+      new GetContactChangeStatusCommand(user.sub, changeToken),
+    );
+  }
+
+  @Post('contact-change/verify-old')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Confirm the current contact (step 1 of the change wizard)',
+    description:
+      'Шаг 1 мастера (контракт v1.10, ADR-0017 ред. 5): подтверждает **текущий** контакт — ' +
+      'кодом (`oldMethod=otp`) или проверкой звонка у провайдера (`oldMethod=call`, тело без кода). ' +
+      'Идемпотентно. Пока звонок не зафиксирован — 422 CallVerificationPending (details.retryAfter); ' +
+      'без этого шага финальный verify отвечает 422 OldContactNotVerified.',
+  })
+  @ApiResponse({ status: 200, type: ConfirmOldContactResponseDto })
+  @ApiResponse({ status: 401, description: 'InvalidToken' })
+  @ApiResponse({
+    status: 422,
+    description:
+      'ChangeTokenExpired | CallVerificationPending | OtpInvalid | OtpExpired | OtpTooManyAttempts',
+  })
+  async confirmOldContact(
+    @CurrentUser() user: TokenClaims,
+    @Body() dto: ConfirmOldContactDto,
+  ): Promise<ConfirmOldContactResponseDto> {
+    return this.confirmOldContactUC.execute(
+      new ConfirmOldContactCommand(user.sub, dto.changeToken, dto.oldCode ?? null),
+    );
+  }
+
+  @Post('contact-change/resend')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Reissue the new-contact confirmation (step 2 of the change wizard)',
+    description:
+      'Перевыпуск подтверждения **нового** контакта (контракт v1.10): код письмом/SMS либо новый ' +
+      'звонок — по способу, сохранённому в смене. Текущий контакт не трогается: шаг 1 уже пройден. ' +
+      'Действуют обычные лимиты OTP (422 OtpRateLimited с details.retryAfter).',
+  })
+  @ApiResponse({ status: 200, type: ResendContactChangeResponseDto })
+  @ApiResponse({ status: 401, description: 'InvalidToken' })
+  @ApiResponse({ status: 422, description: 'ChangeTokenExpired | OtpRateLimited' })
+  async resendContactChange(
+    @CurrentUser() user: TokenClaims,
+    @Body() dto: ResendContactChangeDto,
+    @Req() request: Request,
+  ): Promise<ResendContactChangeResponseDto> {
+    return this.resendContactChangeUC.execute(
+      new ResendContactChangeCommand(user.sub, dto.changeToken, resolveClientIp(request)),
+    );
   }
 
   @Post('contact-change/verify')
