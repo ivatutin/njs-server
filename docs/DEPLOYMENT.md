@@ -383,7 +383,9 @@ docker compose exec -T keycloak /opt/keycloak/bin/setup-realm-ui.sh
    Скрипт выставляет `loginTheme=app`, `emailTheme=app`, русский язык
    (`defaultLocale=ru`, `supportedLocales=[ru,en]`), `displayName` и ссылку
    «← Вернуться на сайт» из `APP_SITE_URL`/`APP_SITE_NAME` (compose-переменные
-   `keycloak.environment`, дефолты — `http://localhost:3000` и `App`).
+   `keycloak.environment`, дефолты — `http://localhost:3000` и `App`), а также
+   лимиты сессий 30/90 (`ssoSessionIdleTimeout=2592000`, `ssoSessionMaxLifespan=7776000`,
+   `accessTokenLifespan=300`) — см. §12.
    Проверка: страница входа на русском с футером «← Вернуться на …»; письма Keycloak —
    с подписью и ссылкой на сайт. Пересборка образа Keycloak занимает ~40 с.
 
