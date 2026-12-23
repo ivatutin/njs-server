@@ -1,8 +1,23 @@
+# Ротация логов контейнеров (ADR-0028, шаг 1 логирования, 28.10.2026).
+#
+# Зачем: по умолчанию docker (json-file) пишет лог **без ограничения размера**, а
+# «история» рвётся при каждом пересоздании контейнера. Ограничение ставится при
+# создании контейнера, поэтому после правки нужен `up -d` (пересоздание), а не restart.
+#
+# 20 МБ × 5 файлов = до 100 МБ на сервис. Долгое хранение и поиск — шаг 2
+# (Loki, «отложено»), аудит — шаг 3 (ADR-0028).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   postgres:
     # Пин патча PostgreSQL 16 — воспроизводимость важнее автообновления
     image: postgres:16.15-alpine
     container_name: app-postgres
+    logging: *default-logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
@@ -25,6 +40,7 @@ services:
     # имена env-переменных REDIS_* и имя сервиса не меняем
     image: valkey/valkey:8-alpine
     container_name: app-redis
+    logging: *default-logging
     command: valkey-server --appendonly yes
     volumes:
       - redis-data:/data
@@ -48,6 +64,7 @@ services:
     # Локально: docker compose up -d mailpit
     image: axllent/mailpit:v1.31.4
     container_name: app-mailpit
+    logging: *default-logging
     profiles: ['mail']
     ports:
       - "1025:1025"
@@ -67,6 +84,7 @@ services:
         KEYCLOAK_IMAGE: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.8.0}
     image: app-keycloak:26.8.0
     container_name: app-keycloak
+    logging: *default-logging
     command: start-dev
     environment:
       # Keycloak 26: bootstrap-админ задаётся через KC_BOOTSTRAP_ADMIN_*
@@ -120,6 +138,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile
     container_name: app-backend
+    logging: *default-logging
     env_file: .env
     environment:
       NODE_ENV: production

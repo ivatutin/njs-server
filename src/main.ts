@@ -13,6 +13,14 @@ async function bootstrap() {
   const port = config.get<number>('app.port', 3001);
   const pathPrefix = config.get<string>('app.pathPrefix');
 
+  // Доверенный reverse-proxy (ADR-0028, политика IP): 0 — `req.ip` = реальный peer,
+  // N — express берёт адрес из `x-forwarded-for` за N доверенных хопов.
+  // До `listen`, иначе настройка не применится к входящим запросам.
+  const trustProxyHops = config.get<number>('app.trustProxyHops') ?? 0;
+  if (trustProxyHops > 0) {
+    app.getHttpAdapter().getInstance().set('trust proxy', trustProxyHops);
+  }
+
   if (pathPrefix) app.setGlobalPrefix(pathPrefix);
   app.useGlobalPipes(new ZodValidationPipe());
 

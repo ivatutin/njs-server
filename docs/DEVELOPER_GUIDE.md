@@ -901,6 +901,7 @@ constructor(private config: ConfigService) {
 - `req.method`, `req.url`, `req.id`
 - `res.statusCode`
 - `responseTime` (ms)
+- `userId` — `sub` аутентифицированного пользователя (ADR-0028); `ip` — только на 4xx–5xx
 - Уровень: `info` для 2xx, `warn` для 4xx, `error` для 5xx
 
 ### Уровни
@@ -911,7 +912,41 @@ constructor(private config: ConfigService) {
 
 ### Безопасность
 
-`redact: ['req.headers.authorization', 'req.headers.cookie']` — `Authorization` header не утекает в логи.
+`redact` закрывает `authorization`, `cookie`, `x-reauth-token`, `set-cookie` — секреты и
+токены в логи не утекают.
+
+### Политика строки запроса (ADR-0028, шаг 1)
+
+Правила вынесены в чистые функции `src/shared/infrastructure/logger/logger.serializers.ts`
+и покрыты тестами (`test/shared/logger.serializers.spec.ts`) — политика проверяется тестом,
+а не глазами в проде:
+
+- **Секреты в URL маскируются.** Одноразовые токены ходят в пути
+  (`/users/me/contact-change/<token>/status`): сегмент длиннее 30 символов и не UUID
+  заменяется на `[REDACTED]`; query вырезается целиком (там тоже бывают токены и коды).
+- **Субъект в логе — `userId`** (`sub` из токена, кладёт `JwtAuthGuard`): по логу можно
+  ответить «что происходило с этим пользователем».
+- **IP — только на 4xx–5xx** (`extraLogFields`): IP — персональные данные, нужен ровно для
+  разбора неудачных входов и отказов; на успешных запросах не пишется.
+
+### Политика IP: `TRUST_PROXY_HOPS` (без доверенного прокси)
+
+Источник IP — `req.ip` из express (`logger.serializers.ts` и `shared/interfaces/http/client-ip.ts`
+для per-IP лимитов). Напрямую `x-forwarded-for` не читаем: без настройки `trust proxy`
+заголовок подделывается любым клиентом.
+
+- **`TRUST_PROXY_HOPS=0`** (по умолчанию): приложение стоит без reverse-proxy,
+  `req.ip` = реальный peer — это корректно.
+- **`TRUST_PROXY_HOPS=N`**: за доверенным прокси (Caddy, nginx и т.п.) задайте число
+  доверенных хопов; `main.ts` до `listen` вызывает `app.set('trust proxy', N)`, и express
+  сам берёт клиентский адрес из `x-forwarded-for` — настройка управляет и логированием,
+  и per-IP лимитами OTP/смены контакта.
+
+### Ротация логов (docker)
+
+`x-logging` anchors в `docker-compose.yml`: `json-file`, `max-size: 20m`, `max-file: 5`
+(до 100 МБ на сервис). Ограничение применяется при **создании** контейнера — после правки
+нужен `docker compose up -d`, а не `restart`.
 
 ### Использование в коде
 

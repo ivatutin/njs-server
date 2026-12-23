@@ -18,6 +18,12 @@ const envSchema = z.object({
   THROTTLE_TTL: z.coerce.number().default(60),
   THROTTLE_LIMIT: z.coerce.number().default(100),
   /**
+   * Доверенный reverse-proxy (ADR-0028, политика IP): число доверенных хопов для
+   * express `trust proxy`. 0 (по умолчанию) — `req.ip` = реальный peer;
+   * N — клиентский адрес берётся из `x-forwarded-for` за N доверенных хопов.
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().nonnegative().default(0),
+  /**
    * TTL access-токена Keycloak — должен совпадать с настройкой реалма. Из него считается TTL метки отзыва
    * доступа (ADR-0018, C4), поэтому значение живёт в одном месте.
    */
