@@ -131,6 +131,8 @@ describe('GetPhoneCallStatusUseCase', () => {
     expect(tokens.issue).toHaveBeenCalledTimes(1);
     expect(tokens.issue).toHaveBeenCalledWith({ target: '+79991234567', purpose: 'sign-up' });
     expect(calls.status).toHaveBeenCalledTimes(1);
+    // Владение номером доказано → часовая квота сбрасывается (ADR-0011).
+    expect(rateLimiter.reset).toHaveBeenCalledWith('+79991234567');
   });
 
   it('throttles provider polling between two immediate polls', async () => {

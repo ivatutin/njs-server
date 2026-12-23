@@ -10,7 +10,7 @@ function build(config: Record<string, unknown> = {}): DashaMailEmailSender {
   const values: Record<string, unknown> = {
     'dashamail.apiKey': 'test-key',
     'dashamail.fromEmail': 'noreply@example.com',
-    'dashamail.fromName': 'Video Service',
+    'dashamail.fromName': 'App',
     'dashamail.baseUrl': 'https://api.dashamail.com',
     ...config,
   };

@@ -134,6 +134,8 @@ describe('OtpChallengesAdapter (shared-порт смены контакта, ADR
 
       expect(refresher.refreshStatus).toHaveBeenCalledWith(callChallenge);
       expect(store.deleteById).toHaveBeenCalledWith('ch-call');
+      // Владение номером доказано → квота отправок на контакт сбрасывается (ADR-0011).
+      expect(rateLimiter.reset).toHaveBeenCalledWith('+79991234567');
     });
 
     it('consumeCall не даёт закрыть челлендж, пока звонка не было', async () => {
@@ -223,6 +225,8 @@ describe('OtpChallengesAdapter (shared-порт смены контакта, ADR
     await adapter.verify({ target: TARGET, purpose: PURPOSE, code: '123456' });
 
     expect(store.deleteById).toHaveBeenCalledWith('ch-1');
+    // Владение контактом доказано → квота отправок сбрасывается (ADR-0011).
+    expect(rateLimiter.reset).toHaveBeenCalledWith(TARGET);
   });
 
   it('неизвестный purpose — ошибка вызова, а не пользовательская', async () => {

@@ -474,8 +474,9 @@ docker image prune -f
 
 ## 12. Долгая сессия: refresh 401/503 и лимиты Keycloak 30/90
 
-**Настройки реалма `app` (долгая сессия, 09.12.2026):** в Keycloak задаются вручную
-(Admin UI → Realm settings → Sessions) или через `docker/keycloak/setup-realm-ui.sh`:
+**Настройки реалма `app` (долгая сессия, 09.12.2026):** применяются идемпотентным
+`docker/keycloak/setup-realm-ui.sh` (вместе с темой; команда — §7 п.7) либо вручную
+(Admin UI → Realm settings → Sessions):
 
 | Параметр | Значение |
 |---|---|

@@ -416,7 +416,7 @@ sequenceDiagram
 
     FE->>API: POST /users/me/contact-change/request {channel, newValue}
     API->>PG: контакт найден? новый != текущий? не занят?
-    API->>RD: есть активная смена? (auth:change-active:<sub>) → 409
+    API->>RD: есть активная смена? (auth:change-active:<sub>) → 422 ContactChangeAlreadyPending
     API->>RD: личный лимит auth:change-quota:<sub> → OtpRateLimited
     API->>CH: код на НОВЫЙ контакт (purpose=change-contact-new)
     API->>CH: код на ПРЕЖНИЙ контакт (purpose=change-contact-old)
@@ -459,7 +459,7 @@ stateDiagram-v2
     failed --> [*]: ручной разбор
 ```
 
-- вторая попытка `request` при активной смене — `409 ContactChangeAlreadyPending`; штатный перевыпуск кода — **`cancel` → `request`**;
+- вторая попытка `request` при активной смене — `422 ContactChangeAlreadyPending`; штатный перевыпуск кода — **`cancel` → `request`**;
 - второй код обязателен, если есть подтверждённый контакт (иначе украденный пароль = захват аккаунта);
 - `shadow` — источник правды по контактам, Keycloak приводится к нему; расхождения лечит drift-детектор (§12).
 

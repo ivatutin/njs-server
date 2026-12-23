@@ -119,7 +119,7 @@ npm start            # run from dist/
 npm run lint         # ESLint
 npm run lint:fix     # auto-fix
 npm run format       # Prettier
-npm run test         # 106 unit tests
+npm run test         # unit tests (Jest)
 npm run test:cov     # with coverage report
 ```
 

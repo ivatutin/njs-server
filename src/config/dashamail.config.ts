@@ -15,7 +15,7 @@ export default registerAs('dashamail', () => ({
    * иначе провайдер не отправит письмо и вернёт `code 34` (ADR-0019).
    */
   fromEmail: process.env.DASHAMAIL_FROM_EMAIL ?? '',
-  fromName: process.env.DASHAMAIL_FROM_NAME || 'Video Service',
+  fromName: process.env.DASHAMAIL_FROM_NAME || 'App',
   /** База API: подменяется в тестах/локальных заглушках. */
   baseUrl: process.env.DASHAMAIL_API_BASE_URL || 'https://api.dashamail.com',
 }));

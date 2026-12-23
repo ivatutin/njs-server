@@ -55,4 +55,11 @@ sed -i "s|^appSiteName=.*|appSiteName=${SITE_NAME}|" "${THEME_DIR}/email/theme.p
   -s "displayName=${SITE_NAME}" \
   -s "displayNameHtml=<strong>${SITE_NAME}</strong>"
 
+# Лимиты сессий реалма (долгая сессия 30/90, DEPLOYMENT §12): SSO idle 30 дней,
+# SSO max 90 дней, access-токен 5 минут. Идемпотентно, как и тема.
+"$KCADM" update "realms/${REALM}" \
+  -s ssoSessionIdleTimeout=2592000 \
+  -s ssoSessionMaxLifespan=7776000 \
+  -s accessTokenLifespan=300
+
 echo "keycloak: готово — страница входа: ${SERVER}/realms/${REALM}/account"

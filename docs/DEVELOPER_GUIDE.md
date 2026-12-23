@@ -1131,7 +1131,7 @@ await this.repo.runInTransaction(async (txRepo) => {
 | `infrastructure/` | Integration (testcontainers) | реальная БД, HTTP-моки | happy path |
 | `interfaces/` (HTTP) | E2E smoke | полный стек | ключевые сценарии |
 
-Сейчас в проекте: **domain + application unit-тесты** (~106 тестов). Integration/E2E — TODO.
+Сейчас в проекте: **domain + application unit-тесты** (78 suites / 482 теста). Integration/E2E — TODO.
 
 ### Расположение
 

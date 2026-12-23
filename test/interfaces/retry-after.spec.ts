@@ -1,4 +1,5 @@
 import { ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+import { ServiceUnavailableError } from '../../src/shared/domain/errors/service-unavailable.error';
 import {
   applyRetryAfterHeader,
   SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS,
@@ -45,6 +46,14 @@ describe('applyRetryAfterHeader (batch-4 п.3: Retry-After на любом 503)'
 
     expect(headers['Retry-After']).toBe(String(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS));
     expect(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS).toBe(30);
+  });
+
+  it('доменный ServiceUnavailableError без своего значения — те же 30 секунд', () => {
+    const { headers, res } = fakeResponse();
+
+    applyRetryAfterHeader(new ServiceUnavailableError('Keycloak is unavailable'), res);
+
+    expect(headers['Retry-After']).toBe(String(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS));
   });
 
   it('не-503 (422 и прочее) заголовок не получает', () => {

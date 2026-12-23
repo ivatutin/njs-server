@@ -86,7 +86,7 @@ External resources.
 | [0018](./0018-access-token-revocation.md) | Отзыв access-токенов (метка по `sub`) | Accepted |
 | [0019](./0019-email-delivery-channel.md) | Email-канал: DashaMail + console-отправитель | Accepted |
 | [0020](./0020-authorization-realm-roles.md) | Авторизация realm-ролями (RBAC, денлист встроенных ролей) | Accepted |
-| [0026](./0026-product-settings-phone-channels.md) | Настройки приложения — флаги телефонных каналов (SMS/звонок) | Accepted |
+| [0026](./0026-app-settings-phone-channels.md) | Настройки приложения — флаги телефонных каналов (SMS/звонок) | Accepted |
 | [0028](./0028-logging-and-audit.md) | Логирование и аудит: политика, ротация, разделение задач (шаг 1) | Accepted |
 | [0029](./0029-keycloak-theme-ru.md) | Тема Keycloak: русский интерфейс и письма + возврат на сайт | Accepted |
 

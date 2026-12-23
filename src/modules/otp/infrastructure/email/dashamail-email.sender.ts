@@ -80,7 +80,7 @@ export class DashaMailEmailSender implements EmailSender {
   constructor(config: ConfigService) {
     this.apiKey = config.get<string>('dashamail.apiKey') ?? '';
     this.fromEmail = config.get<string>('dashamail.fromEmail') ?? '';
-    this.fromName = config.get<string>('dashamail.fromName') ?? 'Video Service';
+    this.fromName = config.get<string>('dashamail.fromName') ?? 'App';
     this.baseUrl = config.get<string>('dashamail.baseUrl') ?? 'https://api.dashamail.com';
   }
 
