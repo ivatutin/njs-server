@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ServiceUnavailableError } from '../../../src/shared/domain/errors/service-unavailable.error';
 import { OtpChallenges } from '../../../src/shared/application/otp-challenges.interface';
 import {
   UserContacts,
@@ -139,7 +139,7 @@ describe('VerifyContactChangeUseCase (ADR-0017, шаг 2)', () => {
 
     await expect(
       useCase.execute(new VerifyContactChangeCommand(KC_ID, 'tok', '123456', '654321')),
-    ).rejects.toThrow(ServiceUnavailableException);
+    ).rejects.toThrow(ServiceUnavailableError);
 
     expect(contacts.applyVerifiedChange).not.toHaveBeenCalled();
   });
@@ -270,7 +270,7 @@ describe('VerifyContactChangeUseCase (ADR-0017, шаг 2)', () => {
 
     await expect(
       useCase.execute(new VerifyContactChangeCommand(KC_ID, 'tok', '123456', '654321')),
-    ).rejects.toThrow(ServiceUnavailableException);
+    ).rejects.toThrow(ServiceUnavailableError);
 
     expect(changes.markFailed).toHaveBeenCalledWith(
       'tok',

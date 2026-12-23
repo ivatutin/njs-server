@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { KeycloakHttpBase, keycloakBaseOptions } from './keycloak-http-base';
 
 /** Пользователь в представлении Keycloak Admin API (только нужные поля). */
 export interface KeycloakAdminUserRepresentation {
@@ -30,31 +31,18 @@ interface ServiceAccountToken {
 
 /**
  * Тонкий клиент Keycloak Admin API: client_credentials-токен (кэшируется до
- * истечения) + нужные REST-вызовы. Держим axios здесь, чтобы адаптер работал
- * с простыми типами и доменными ошибками.
+ * истечения, single-flight на конкурентные запросы) + нужные REST-вызовы.
+ * Общий HTTP-базовый слой — `KeycloakHttpBase`.
  */
 @Injectable()
-export class KeycloakAdminClient {
+export class KeycloakAdminClient extends KeycloakHttpBase {
   private readonly logger = new Logger(KeycloakAdminClient.name);
-  private readonly baseUrl: string;
-  private readonly realm: string;
-  private readonly clientId: string;
-  private readonly clientSecret: string;
   private cachedToken: { value: string; expiresAt: number } | null = null;
+  /** Один in-flight запрос токена: параллельные вызовы не плодят client_credentials. */
+  private pendingToken: Promise<string> | null = null;
 
   constructor(config: ConfigService) {
-    this.baseUrl = config.get<string>('keycloak.url')!;
-    this.realm = config.get<string>('keycloak.realm')!;
-    this.clientId = config.get<string>('keycloak.clientId')!;
-    this.clientSecret = config.get<string>('keycloak.clientSecret')!;
-  }
-
-  private get adminUrl(): string {
-    return `${this.baseUrl}/admin/realms/${this.realm}`;
-  }
-
-  private get tokenUrl(): string {
-    return `${this.baseUrl}/realms/${this.realm}/protocol/openid-connect/token`;
+    super(keycloakBaseOptions(config));
   }
 
   /** Создаёт пользователя; id берём из заголовка Location (Keycloak его отдаёт). */
@@ -98,21 +86,23 @@ export class KeycloakAdminClient {
 
   /** Устанавливает пароль (не temporary — смена, а не приглашение). */
   async resetPassword(userId: string, password: string): Promise<void> {
+    const auth = await this.auth();
     await axios.put(
       `${this.adminUrl}/users/${userId}/reset-password`,
       { type: 'password', value: password, temporary: false },
       {
-        ...(await this.auth()),
-        headers: { ...(await this.auth()).headers, 'Content-Type': 'application/json' },
+        ...auth,
+        headers: { ...auth.headers, 'Content-Type': 'application/json' },
       },
     );
   }
 
   /** Обновляет пользователя (PUT /users/{id}): email/emailVerified и наши атрибуты (ADR-0017). */
   async updateUser(userId: string, representation: Record<string, unknown>): Promise<void> {
+    const auth = await this.auth();
     await axios.put(`${this.adminUrl}/users/${userId}`, representation, {
-      ...(await this.auth()),
-      headers: { ...(await this.auth()).headers, 'Content-Type': 'application/json' },
+      ...auth,
+      headers: { ...auth.headers, 'Content-Type': 'application/json' },
     });
   }
 
@@ -161,9 +151,10 @@ export class KeycloakAdminClient {
     lifespanSeconds: number,
   ): Promise<void> {
     const params = new URLSearchParams({ lifespan: String(lifespanSeconds) });
+    const auth = await this.auth();
     await axios.put(`${this.adminUrl}/users/${userId}/execute-actions-email`, actions, {
-      ...(await this.auth()),
-      headers: { ...(await this.auth()).headers, 'Content-Type': 'application/json' },
+      ...auth,
+      headers: { ...auth.headers, 'Content-Type': 'application/json' },
       params,
     });
   }
@@ -186,18 +177,25 @@ export class KeycloakAdminClient {
       return this.cachedToken.value;
     }
 
-    const body = new URLSearchParams({
+    if (this.pendingToken === null) {
+      this.pendingToken = this.fetchServiceToken().finally(() => {
+        this.pendingToken = null;
+      });
+    }
+    return this.pendingToken;
+  }
+
+  private async fetchServiceToken(): Promise<string> {
+    const body = this.formBody({
       grant_type: 'client_credentials',
       client_id: this.clientId,
       client_secret: this.clientSecret,
     });
-    const response = await axios.post<ServiceAccountToken>(this.tokenUrl, body, {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    });
+    const response = await axios.post<ServiceAccountToken>(this.tokenUrl, body, this.formHeaders());
 
     this.cachedToken = {
       value: response.data.access_token,
-      expiresAt: now + response.data.expires_in * 1000,
+      expiresAt: Date.now() + response.data.expires_in * 1000,
     };
     this.logger.debug('Obtained Keycloak service-account token');
     return this.cachedToken.value;

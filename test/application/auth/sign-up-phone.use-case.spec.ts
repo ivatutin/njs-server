@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ServiceUnavailableError } from '../../../src/shared/domain/errors/service-unavailable.error';
 import {
   UserProvisioning,
   USER_PROVISIONING,
@@ -177,7 +177,7 @@ describe('SignUpPhoneUseCase', () => {
     issuer.exchangeBackchannelAuth.mockRejectedValue(new Error('HTTP 400'));
 
     await expect(useCase.execute(new SignUpPhoneCommand(PHONE, 'token', true))).rejects.toThrow(
-      ServiceUnavailableException,
+      ServiceUnavailableError,
     );
   });
 

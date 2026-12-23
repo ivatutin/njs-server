@@ -4,13 +4,14 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { ZodValidationPipe, cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from './app.module';
+import { APP_DEFAULTS } from './config/defaults';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
 
   const config = app.get(ConfigService);
-  const port = config.get<number>('app.port', 3001);
+  const port = config.get<number>('app.port', APP_DEFAULTS.port);
   const pathPrefix = config.get<string>('app.pathPrefix');
 
   // Доверенный reverse-proxy (ADR-0028, политика IP): 0 — `req.ip` = реальный peer,

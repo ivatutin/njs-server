@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ServiceUnavailableError } from '../../../src/shared/domain/errors/service-unavailable.error';
 import { ContactLookup } from '../../../src/shared/application/contact-lookup.interface';
 import { ContactAlreadyExistsError } from '../../../src/shared/domain/errors/contact-already-exists.error';
 import { StartPhoneCallCommand } from '../../../src/modules/otp/application/use-cases/start-phone-call/start-phone-call.command';
@@ -130,7 +130,7 @@ describe('StartPhoneCallUseCase', () => {
 
     await expect(
       useCase.execute(new StartPhoneCallCommand('phone', PHONE, 'sign-up')),
-    ).rejects.toThrow(ServiceUnavailableException);
+    ).rejects.toThrow(ServiceUnavailableError);
     // Заявки у провайдера нет — подтверждать нечего, челлендж не создаём.
     expect(store.save).not.toHaveBeenCalled();
   });
@@ -140,7 +140,7 @@ describe('StartPhoneCallUseCase', () => {
 
     await expect(
       useCase.execute(new StartPhoneCallCommand('phone', PHONE, 'sign-up')),
-    ).rejects.toThrow(ServiceUnavailableException);
+    ).rejects.toThrow(ServiceUnavailableError);
     expect(store.save).not.toHaveBeenCalled();
   });
 });

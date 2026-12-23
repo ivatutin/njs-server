@@ -1,17 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import { UseCase } from '@shared/application/use-case.interface';
 import { CONTACT_LOOKUP, ContactLookup } from '@shared/application/contact-lookup.interface';
 import {
   PHONE_VERIFICATION_POLICY,
   PhoneVerificationPolicy,
 } from '@shared/application/phone-verification-policy.interface';
-import { OtpChallenge } from '../../../domain/entities/otp-challenge.entity';
-import { generateOtpCode } from '../../../domain/otp-code';
 import { OTP_CODE_LENGTH, OTP_COOLDOWN_SECONDS } from '../../../domain/otp-policy';
 import { maskPhone } from '../../../domain/target-mask';
 import { ContactAlreadyExistsError } from '@shared/domain/errors/contact-already-exists.error';
-import { OtpRateLimitedError } from '../../../domain/errors/otp-rate-limited.error';
+import { OtpChallengeCore } from '../../services/otp-challenge-core';
 import {
   OTP_CHALLENGE_STORE,
   OtpChallengeStore,
@@ -42,14 +39,18 @@ export interface OtpChallengeResult {
  */
 @Injectable()
 export class SendOtpUseCase implements UseCase<SendOtpCommand, OtpChallengeResult> {
+  private readonly core: OtpChallengeCore;
+
   constructor(
-    @Inject(OTP_RATE_LIMITER) private readonly rateLimiter: OtpRateLimiter,
+    @Inject(OTP_RATE_LIMITER) rateLimiter: OtpRateLimiter,
     @Inject(CONTACT_LOOKUP) private readonly contacts: ContactLookup,
-    @Inject(OTP_CHALLENGE_STORE) private readonly store: OtpChallengeStore,
-    @Inject(OTP_HASHER) private readonly hasher: OtpHasher,
+    @Inject(OTP_CHALLENGE_STORE) store: OtpChallengeStore,
+    @Inject(OTP_HASHER) hasher: OtpHasher,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
     @Inject(PHONE_VERIFICATION_POLICY) private readonly policy: PhoneVerificationPolicy,
-  ) {}
+  ) {
+    this.core = new OtpChallengeCore(store, hasher, rateLimiter);
+  }
 
   async execute(cmd: SendOtpCommand): Promise<OtpChallengeResult> {
     // ADR-0026: канал выключен настройкой (`phone.sms`) или не имеет провайдера —
@@ -57,23 +58,18 @@ export class SendOtpUseCase implements UseCase<SendOtpCommand, OtpChallengeResul
     // квоту пользователя, ни создавать челлендж, который некому доставить.
     await this.policy.assertChannel('otp');
 
-    const decision = await this.rateLimiter.consume({ target: cmd.target, ip: cmd.ip });
-    if (!decision.allowed) throw new OtpRateLimitedError(decision.retryAfterSeconds);
+    await this.core.consumeLimit(cmd.target, cmd.ip);
 
     const contactExists = await this.contacts.existsByPhone(cmd.target);
     if (cmd.purpose === 'sign-up' && contactExists) {
       throw new ContactAlreadyExistsError();
     }
 
-    const code = generateOtpCode();
-    const challenge = OtpChallenge.create({
-      id: randomUUID(),
+    const { challenge, code } = await this.core.createChallenge({
       channel: cmd.channel,
       target: cmd.target,
       purpose: cmd.purpose,
-      codeHash: await this.hasher.hash(code),
     });
-    await this.store.save(challenge);
 
     if (cmd.purpose !== 'sign-in' || contactExists) {
       await this.sms.send({ target: cmd.target, code, purpose: cmd.purpose });

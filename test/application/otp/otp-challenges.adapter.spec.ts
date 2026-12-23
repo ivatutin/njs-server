@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ServiceUnavailableError } from '../../../src/shared/domain/errors/service-unavailable.error';
 import { OtpChallengesAdapter } from '../../../src/modules/otp/application/services/otp-challenges.adapter';
 import { PhoneCallRefresher } from '../../../src/modules/otp/application/services/phone-call-refresher.service';
 import { OtpChallenge } from '../../../src/modules/otp/domain/entities/otp-challenge.entity';
@@ -177,7 +177,7 @@ describe('OtpChallengesAdapter (shared-порт смены контакта, ADR
 
     await expect(
       adapter.start({ channel: 'email', target: TARGET, purpose: PURPOSE }),
-    ).rejects.toThrow(ServiceUnavailableException);
+    ).rejects.toThrow(ServiceUnavailableError);
 
     expect(store.deleteById).toHaveBeenCalledTimes(1);
   });

@@ -1,15 +1,13 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ServiceUnavailableError } from '@shared/domain/errors/service-unavailable.error';
 
 /**
- * Identity provider недоступен при записи профиля — **ничего не применено**,
- * повтор разрешён (контракт v1.6: `503 ServiceUnavailable`).
+ * Identity provider не принял изменение профиля — **не вина пользователя**
+ * (контракт v1.6: `503 Service Unavailable`).
  *
- * Наследуем Nest-исключение, чтобы HTTP-слой отдал ровно `503` и `error: "Service Unavailable"`
- * без ручного маппинга (тот же приём, что у `ContactChangeUnavailableError` в auth).
- * Не `DomainError`: это инфраструктурный отказ, а не нарушение бизнес-правила, и в реестре
- * доменных кодов ему места нет.
+ * Доменная ошибка (не NestJS HTTP-исключение): HTTP-ответ формирует `AllExceptionsFilter`
+ * (503, `error: "Service Unavailable"`, message маскируется для 5xx, как и раньше).
  */
-export class IdentityProfileUnavailableError extends ServiceUnavailableException {
+export class IdentityProfileUnavailableError extends ServiceUnavailableError {
   constructor(message = 'Profile could not be updated in the identity provider, retry is allowed') {
     super(message);
   }

@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ServiceUnavailableError } from '../../../src/shared/domain/errors/service-unavailable.error';
 import { IdentityAdminPort } from '../../../src/modules/auth/domain/ports/identity-admin.port';
 import { TokenStorePort } from '../../../src/modules/auth/domain/ports/token-store.port';
 import { RevokeUserAccessCommand } from '../../../src/modules/auth/application/use-cases/revoke-user-access/revoke-user-access.command';
@@ -44,7 +44,7 @@ describe('RevokeUserAccessUseCase', () => {
 
     await expect(
       useCase.execute(new RevokeUserAccessCommand(KC_ID, 'contact-change')),
-    ).rejects.toThrow(ServiceUnavailableException);
+    ).rejects.toThrow(ServiceUnavailableError);
     expect(tokenStore.revokeUserTokens).not.toHaveBeenCalled();
   });
 
@@ -54,7 +54,7 @@ describe('RevokeUserAccessUseCase', () => {
 
     await expect(
       useCase.execute(new RevokeUserAccessCommand(KC_ID, 'logout-everywhere')),
-    ).rejects.toThrow(ServiceUnavailableException);
+    ).rejects.toThrow(ServiceUnavailableError);
   });
 
   it('falls back to the default access TTL when the env value is missing', async () => {

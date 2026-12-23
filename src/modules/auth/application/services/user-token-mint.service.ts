@@ -1,5 +1,6 @@
-import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { ServiceUnavailableError } from '@shared/domain/errors/service-unavailable.error';
 import { TokenPair } from '../../domain/ports/identity-provider.port';
 import { PENDING_MINT_STORE, PendingMintStore } from '../../domain/ports/pending-mint-store.port';
 import { USER_TOKEN_ISSUER, UserTokenIssuer } from '../../domain/ports/user-token-issuer.port';
@@ -49,7 +50,7 @@ export class UserTokenMintService {
       this.logger.error(
         `token mint failed at ${step} for ${params.purpose} (kc=${params.keycloakId.substring(0, 8)}...): ${describeError(err)}`,
       );
-      throw new ServiceUnavailableException('Token issuance failed');
+      throw new ServiceUnavailableError('Token issuance failed');
     }
   }
 }

@@ -1,6 +1,7 @@
-import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { UseCase } from '@shared/application/use-case.interface';
+import { ServiceUnavailableError } from '@shared/domain/errors/service-unavailable.error';
 import { CONTACT_LOOKUP, ContactLookup } from '@shared/application/contact-lookup.interface';
 import {
   PHONE_VERIFICATION_POLICY,
@@ -79,7 +80,7 @@ export class StartPhoneCallUseCase implements UseCase<
 
     const started = await this.calls.start({ phone: cmd.target, userIp: cmd.ip });
     if (!started || !started.callTo) {
-      throw new ServiceUnavailableException('Phone verification provider is unavailable');
+      throw new ServiceUnavailableError('Phone verification provider is unavailable');
     }
 
     // Тот же ключ активного челленджа, что у OTP: старт в любом канале вытесняет

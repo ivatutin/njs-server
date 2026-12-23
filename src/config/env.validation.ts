@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import { APP_DEFAULTS } from './defaults';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  APP_PORT: z.coerce.number().default(3000),
-  APP_PATH_PREFIX: z.string().optional().default(''),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  APP_PORT: z.coerce.number().default(APP_DEFAULTS.port),
+  APP_PATH_PREFIX: z.string().optional().default(APP_DEFAULTS.pathPrefix),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace'])
+    .default(APP_DEFAULTS.logLevel),
   DATABASE_URL: z.string().url(),
   REDIS_HOST: z.string().default('localhost'),
   REDIS_PORT: z.coerce.number().default(6379),
@@ -22,7 +25,7 @@ const envSchema = z.object({
    * express `trust proxy`. 0 (по умолчанию) — `req.ip` = реальный peer;
    * N — клиентский адрес берётся из `x-forwarded-for` за N доверенных хопов.
    */
-  TRUST_PROXY_HOPS: z.coerce.number().int().nonnegative().default(0),
+  TRUST_PROXY_HOPS: z.coerce.number().int().nonnegative().default(APP_DEFAULTS.trustProxyHops),
   /**
    * TTL access-токена Keycloak — должен совпадать с настройкой реалма. Из него считается TTL метки отзыва
    * доступа (ADR-0018, C4), поэтому значение живёт в одном месте.

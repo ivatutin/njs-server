@@ -1,5 +1,6 @@
-import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { ServiceUnavailableError } from '@shared/domain/errors/service-unavailable.error';
 import {
   OtpCallChallengeStart,
   OtpCallStatus,
@@ -13,9 +14,6 @@ import {
 import { CallVerificationPendingError } from '@shared/domain/errors/call-verification-pending.error';
 import { OtpChallenge } from '../../domain/entities/otp-challenge.entity';
 import { OtpExpiredError } from '../../domain/errors/otp-expired.error';
-import { OtpInvalidError } from '../../domain/errors/otp-invalid.error';
-import { OtpRateLimitedError } from '../../domain/errors/otp-rate-limited.error';
-import { generateOtpCode } from '../../domain/otp-code';
 import {
   CONTACT_CHANGE_CHALLENGE_TTL_SECONDS,
   isOtpPurpose,
@@ -33,6 +31,7 @@ import {
   PhoneCallProvider,
 } from '../../domain/ports/phone-call-provider.port';
 import { SMS_SENDER, SmsSender } from '../../domain/ports/sms-sender.port';
+import { OtpChallengeCore } from './otp-challenge-core';
 import { PhoneCallRefresher } from './phone-call-refresher.service';
 
 /**
@@ -45,16 +44,20 @@ import { PhoneCallRefresher } from './phone-call-refresher.service';
  */
 @Injectable()
 export class OtpChallengesAdapter implements OtpChallenges {
+  private readonly core: OtpChallengeCore;
+
   constructor(
     @Inject(OTP_CHALLENGE_STORE) private readonly store: OtpChallengeStore,
     @Inject(OTP_RATE_LIMITER) private readonly rateLimiter: OtpRateLimiter,
-    @Inject(OTP_HASHER) private readonly hasher: OtpHasher,
+    @Inject(OTP_HASHER) hasher: OtpHasher,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
     @Inject(EMAIL_SENDER) private readonly email: EmailSender,
     @Inject(PHONE_CALL_PROVIDER) private readonly calls: PhoneCallProvider,
     @Inject(PHONE_VERIFICATION_POLICY) private readonly policy: PhoneVerificationPolicy,
     private readonly refresher: PhoneCallRefresher,
-  ) {}
+  ) {
+    this.core = new OtpChallengeCore(store, hasher, rateLimiter);
+  }
 
   async start(params: {
     channel: 'email' | 'phone';
@@ -68,26 +71,18 @@ export class OtpChallengesAdapter implements OtpChallenges {
     // Email-канал сюда не попадает: у него свой провайдер и свой гейт (503 при отказе).
     if (params.channel === 'phone') await this.policy.assertChannel('otp');
 
-    const decision = await this.rateLimiter.consume({
-      target: params.target,
-      ip: params.ip ?? null,
-    });
-    if (!decision.allowed) throw new OtpRateLimitedError(decision.retryAfterSeconds);
+    await this.core.consumeLimit(params.target, params.ip ?? null);
 
-    const code = generateOtpCode();
-    const challenge = OtpChallenge.create({
-      id: randomUUID(),
+    const { challenge, code } = await this.core.createChallenge({
       channel: params.channel,
       target: params.target,
       purpose,
-      codeHash: await this.hasher.hash(code),
       // Смена контакта — двухшаговый сценарий (ADR-0017 ред. 5): коду на новый контакт
       // нужно дожить до второго шага, пока пользователь подтверждает текущий.
       ...(purpose.startsWith('change-contact')
         ? { ttlSeconds: CONTACT_CHANGE_CHALLENGE_TTL_SECONDS }
         : {}),
     });
-    await this.store.save(challenge);
 
     if (params.channel === 'email') {
       const delivery = await this.email.send({
@@ -100,7 +95,7 @@ export class OtpChallengesAdapter implements OtpChallenges {
         // Канал недоступен (нет ключа провайдера либо отказ после ретраев) → 503,
         // челлендж не оставляем: код, который никуда не ушёл, не должен жить.
         await this.store.deleteById(challenge.id);
-        throw new ServiceUnavailableException('Email delivery is unavailable');
+        throw new ServiceUnavailableError('Email delivery is unavailable');
       }
     } else {
       await this.sms.send({ target: params.target, code, purpose });
@@ -114,30 +109,8 @@ export class OtpChallengesAdapter implements OtpChallenges {
 
     // Ищем активный челлендж по паре (target, purpose): перевыпуск кода на том же контакте
     // не должен ломать уже начатую операцию.
-    const activeId = await this.store.findActiveId(params.target, purpose);
-    if (!activeId) throw new OtpExpiredError();
-
-    const challenge = await this.store.findById(activeId);
-    if (!challenge) throw new OtpExpiredError();
-    if (challenge.method !== 'otp' || challenge.codeHash === null) throw new OtpInvalidError();
-
-    challenge.ensureUsable();
-
-    const matches = await this.hasher.verify(challenge.codeHash, params.code);
-    if (!matches) {
-      try {
-        challenge.registerFailedAttempt();
-      } finally {
-        // Счётчик попыток сохраняем всегда, включая переход в лок.
-        await this.store.save(challenge);
-      }
-      throw new OtpInvalidError();
-    }
-
-    await this.store.deleteById(challenge.id);
-
-    // Код подтверждён — квота отправок на контакт сбрасывается (ADR-0011, поправка 27.10.2026).
-    await this.rateLimiter.reset(challenge.target);
+    const challenge = await this.core.findActiveOrExpired(params.target, purpose);
+    await this.core.verifyCode(challenge, params.code);
   }
 
   /**
@@ -153,15 +126,11 @@ export class OtpChallengesAdapter implements OtpChallenges {
     const purpose = this.assertPurpose(params.purpose);
     await this.policy.assertChannel('call');
 
-    const decision = await this.rateLimiter.consume({
-      target: params.target,
-      ip: params.ip ?? null,
-    });
-    if (!decision.allowed) throw new OtpRateLimitedError(decision.retryAfterSeconds);
+    await this.core.consumeLimit(params.target, params.ip ?? null);
 
     const started = await this.calls.start({ phone: params.target, userIp: params.ip ?? null });
     if (!started || !started.callTo) {
-      throw new ServiceUnavailableException('Phone verification provider is unavailable');
+      throw new ServiceUnavailableError('Phone verification provider is unavailable');
     }
 
     const challenge = OtpChallenge.createCall({

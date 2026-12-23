@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { UseCase } from '@shared/application/use-case.interface';
-import { OtpExpiredError } from '../../../domain/errors/otp-expired.error';
-import { OtpInvalidError } from '../../../domain/errors/otp-invalid.error';
+import { OtpChallengeCore } from '../../services/otp-challenge-core';
 import {
   OTP_CHALLENGE_STORE,
   OtpChallengeStore,
@@ -28,42 +27,20 @@ export interface OtpVerificationResult {
  */
 @Injectable()
 export class VerifyOtpUseCase implements UseCase<VerifyOtpCommand, OtpVerificationResult> {
+  private readonly core: OtpChallengeCore;
+
   constructor(
-    @Inject(OTP_CHALLENGE_STORE) private readonly store: OtpChallengeStore,
-    @Inject(OTP_HASHER) private readonly hasher: OtpHasher,
+    @Inject(OTP_CHALLENGE_STORE) store: OtpChallengeStore,
+    @Inject(OTP_HASHER) hasher: OtpHasher,
     @Inject(VERIFICATION_TOKEN_ISSUER) private readonly tokens: VerificationTokenIssuer,
-    @Inject(OTP_RATE_LIMITER) private readonly rateLimiter: OtpRateLimiter,
-  ) {}
+    @Inject(OTP_RATE_LIMITER) rateLimiter: OtpRateLimiter,
+  ) {
+    this.core = new OtpChallengeCore(store, hasher, rateLimiter);
+  }
 
   async execute(cmd: VerifyOtpCommand): Promise<OtpVerificationResult> {
-    const challenge = await this.store.findById(cmd.challengeId);
-    if (!challenge) throw new OtpExpiredError();
-
-    // Звонковый челлендж кодом не проверяется (ADR-0014): для него нет хеша,
-    // и ввод кода — это просто неверный ответ.
-    if (challenge.method !== 'otp' || challenge.codeHash === null) {
-      throw new OtpInvalidError();
-    }
-
-    challenge.ensureUsable();
-
-    const matches = await this.hasher.verify(challenge.codeHash, cmd.code);
-    if (!matches) {
-      try {
-        challenge.registerFailedAttempt();
-      } finally {
-        // счётчик попыток сохраняем в любом случае, включая переход в лок
-        await this.store.save(challenge);
-      }
-      throw new OtpInvalidError();
-    }
-
-    await this.store.deleteById(challenge.id);
-
-    // Владение номером доказано → часовая квота отправок на этот номер сбрасывается
-    // (ADR-0011, поправка 27.10.2026): иначе живой пользователь, ошибшийся номером
-    // пару раз, «доигрывает» лимит до конца часа и не может ни войти, ни зарегистрироваться.
-    await this.rateLimiter.reset(challenge.target);
+    const challenge = await this.core.findByIdOrExpired(cmd.challengeId);
+    await this.core.verifyCode(challenge, cmd.code);
 
     const verificationToken = await this.tokens.issue({
       target: challenge.target,

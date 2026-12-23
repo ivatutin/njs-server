@@ -3,6 +3,7 @@ import { UpdateMyProfileCommand } from '../../../src/modules/user/application/us
 import { UserRepository } from '../../../src/modules/user/domain/repositories/user.repository';
 import { IdentityProfilePort } from '../../../src/modules/user/domain/ports/identity-profile.port';
 import { IdentityProfileUnavailableError } from '../../../src/modules/user/domain/errors/identity-profile-unavailable.error';
+import { ServiceUnavailableError } from '../../../src/shared/domain/errors/service-unavailable.error';
 import { User } from '../../../src/modules/user/domain/entities/user.entity';
 import { UserNotFoundError } from '../../../src/shared/domain/errors/user-not-found.error';
 
@@ -99,9 +100,9 @@ describe('UpdateMyProfileUseCase (contract v1.6)', () => {
     expect(repo.save).not.toHaveBeenCalled();
   });
 
-  it('503-ошибка — это ServiceUnavailableException (контракт v1.6: error = Service Unavailable)', () => {
+  it('503-ошибка — доменная ServiceUnavailableError (контракт v1.6: error = Service Unavailable)', () => {
     const err = new IdentityProfileUnavailableError();
-    expect(err.getStatus()).toBe(503);
-    expect(err.getResponse()).toMatchObject({ statusCode: 503, error: 'Service Unavailable' });
+    expect(err).toBeInstanceOf(ServiceUnavailableError);
+    expect(err.code).toBe('Service Unavailable');
   });
 });

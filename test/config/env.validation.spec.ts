@@ -9,6 +9,16 @@ const BASE_ENV = {
   KEYCLOAK_CLIENT_SECRET: 'secret',
 };
 
+describe('validate: APP_PORT', () => {
+  it('дефолт 3001 — единый порт шаблона (defaults.ts)', () => {
+    expect(validate({ ...BASE_ENV }).APP_PORT).toBe(3001);
+  });
+
+  it('явное значение сохраняется', () => {
+    expect(validate({ ...BASE_ENV, APP_PORT: '3100' }).APP_PORT).toBe(3100);
+  });
+});
+
 describe('validate: TRUST_PROXY_HOPS', () => {
   it('дефолт 0: без доверенного прокси `req.ip` = реальный peer', () => {
     expect(validate({ ...BASE_ENV }).TRUST_PROXY_HOPS).toBe(0);

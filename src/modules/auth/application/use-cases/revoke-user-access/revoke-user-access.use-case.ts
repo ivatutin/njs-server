@@ -1,6 +1,7 @@
-import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { UseCase } from '@shared/application/use-case.interface';
+import { ServiceUnavailableError } from '@shared/domain/errors/service-unavailable.error';
 import { IDENTITY_ADMIN, IdentityAdminPort } from '../../../domain/ports/identity-admin.port';
 import { TOKEN_STORE, TokenStorePort } from '../../../domain/ports/token-store.port';
 import { RevokeUserAccessCommand } from './revoke-user-access.command';
@@ -47,7 +48,7 @@ export class RevokeUserAccessUseCase implements UseCase<RevokeUserAccessCommand,
       this.logger.error(
         `revoke (${cmd.reason}) failed at Keycloak logout for kc=${kcShort}...: ${(err as Error).message}`,
       );
-      throw new ServiceUnavailableException('Access revocation failed');
+      throw new ServiceUnavailableError('Access revocation failed');
     }
 
     try {
@@ -59,7 +60,7 @@ export class RevokeUserAccessUseCase implements UseCase<RevokeUserAccessCommand,
       this.logger.error(
         `revoke (${cmd.reason}) failed at Redis marker for kc=${kcShort}...: ${(err as Error).message}`,
       );
-      throw new ServiceUnavailableException('Access revocation failed');
+      throw new ServiceUnavailableError('Access revocation failed');
     }
 
     this.logger.log(`access revoked (${cmd.reason}) for kc=${kcShort}...`);

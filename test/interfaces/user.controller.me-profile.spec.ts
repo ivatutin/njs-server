@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ServiceUnavailableError } from '../../src/shared/domain/errors/service-unavailable.error';
 import { UserController } from '../../src/modules/user/interfaces/http/user.controller';
 import { UpdateMyProfileCommand } from '../../src/modules/user/application/use-cases/update-my-profile/update-my-profile.command';
 import { IdentityProfileUnavailableError } from '../../src/modules/user/domain/errors/identity-profile-unavailable.error';
@@ -56,12 +56,12 @@ describe('PATCH /users/me/profile (contract v1.6)', () => {
     expect(response.id).toBeDefined();
   });
 
-  it('503 при недоступном Keycloak (ошибка порта поднимается как ServiceUnavailableException)', async () => {
+  it('503 при недоступном Keycloak (ошибка порта поднимается как ServiceUnavailableError)', async () => {
     const { controller, updateMyProfile } = build();
     updateMyProfile.execute.mockRejectedValue(new IdentityProfileUnavailableError());
 
     await expect(controller.updateMyProfile(CLAIMS, { lastName: 'Doe' })).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
+      ServiceUnavailableError,
     );
   });
 

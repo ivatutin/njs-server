@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import {
+  KeycloakHttpBase,
+  keycloakBaseOptions,
+} from '@shared/infrastructure/keycloak/keycloak-http-base';
 
 interface KeycloakTokenResponse {
   access_token: string;
@@ -34,18 +38,11 @@ export function isInvalidGrantError(error: unknown): boolean {
  * KeycloakAdapter needs; keeps axios out of the adapter and verifier files.
  */
 @Injectable()
-export class KeycloakHttpClient {
-  private readonly baseUrl: string;
-  private readonly realm: string;
-  private readonly clientId: string;
-  private readonly clientSecret: string;
+export class KeycloakHttpClient extends KeycloakHttpBase {
   private readonly issuer: string;
 
   constructor(config: ConfigService) {
-    this.baseUrl = config.get<string>('keycloak.url')!;
-    this.realm = config.get<string>('keycloak.realm')!;
-    this.clientId = config.get<string>('keycloak.clientId')!;
-    this.clientSecret = config.get<string>('keycloak.clientSecret')!;
+    super(keycloakBaseOptions(config));
     this.issuer = config.get<string>('keycloak.issuer')!;
   }
 
@@ -64,16 +61,8 @@ export class KeycloakHttpClient {
     return this.issuer;
   }
 
-  private get tokenUrl(): string {
-    return `${this.baseUrl}/realms/${this.realm}/protocol/openid-connect/token`;
-  }
-
-  private get logoutUrl(): string {
-    return `${this.baseUrl}/realms/${this.realm}/protocol/openid-connect/logout`;
-  }
-
   async passwordGrant(email: string, password: string): Promise<KeycloakTokenResponse> {
-    const body = new URLSearchParams({
+    const body = this.formBody({
       grant_type: 'password',
       client_id: this.clientId,
       client_secret: this.clientSecret,
@@ -81,43 +70,35 @@ export class KeycloakHttpClient {
       password,
       scope: 'openid',
     });
-    const { data } = await axios.post<KeycloakTokenResponse>(this.tokenUrl, body, {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    });
+    const { data } = await axios.post<KeycloakTokenResponse>(
+      this.tokenUrl,
+      body,
+      this.formHeaders(),
+    );
     return data;
   }
 
   async refreshGrant(refreshToken: string): Promise<KeycloakTokenResponse> {
-    const body = new URLSearchParams({
+    const body = this.formBody({
       grant_type: 'refresh_token',
       client_id: this.clientId,
       client_secret: this.clientSecret,
       refresh_token: refreshToken,
     });
     const { data } = await axios.post<KeycloakTokenResponse>(this.tokenUrl, body, {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: this.formHeaders().headers,
       timeout: KEYCLOAK_REFRESH_TIMEOUT_MS,
     });
     return data;
   }
 
   async logout(refreshToken: string): Promise<void> {
-    const body = new URLSearchParams({
+    const body = this.formBody({
       client_id: this.clientId,
       client_secret: this.clientSecret,
       refresh_token: refreshToken,
     });
-    await axios.post(this.logoutUrl, body, {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    });
-  }
-
-  private get cibaAuthUrl(): string {
-    return `${this.baseUrl}/realms/${this.realm}/protocol/openid-connect/ext/ciba/auth`;
-  }
-
-  private get cibaCallbackUrl(): string {
-    return `${this.cibaAuthUrl}/callback`;
+    await axios.post(this.logoutUrl, body, this.formHeaders());
   }
 
   /** CIBA шаг 1: заявка на backchannel-аутентификацию (ADR-0015). */
@@ -126,7 +107,7 @@ export class KeycloakHttpClient {
     bindingMessage: string;
     scope?: string;
   }): Promise<{ auth_req_id: string; expires_in: number; interval?: number }> {
-    const body = new URLSearchParams({
+    const body = this.formBody({
       client_id: this.clientId,
       client_secret: this.clientSecret,
       login_hint: params.loginHint,
@@ -137,30 +118,30 @@ export class KeycloakHttpClient {
       auth_req_id: string;
       expires_in: number;
       interval?: number;
-    }>(this.cibaAuthUrl, body, {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    });
+    }>(this.cibaAuthUrl, body, this.formHeaders());
     return data;
   }
 
   /** CIBA шаг 4: обмен подтверждённой заявки на токены. */
   async cibaGrant(authReqId: string): Promise<KeycloakTokenResponse> {
-    const body = new URLSearchParams({
+    const body = this.formBody({
       grant_type: 'urn:openid:params:grant-type:ciba',
       client_id: this.clientId,
       client_secret: this.clientSecret,
       auth_req_id: authReqId,
     });
-    const { data } = await axios.post<KeycloakTokenResponse>(this.tokenUrl, body, {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    });
+    const { data } = await axios.post<KeycloakTokenResponse>(
+      this.tokenUrl,
+      body,
+      this.formHeaders(),
+    );
     return data;
   }
 
   /** CIBA шаг 3: решение канала — тем же Bearer-токеном, что пришёл в уведомлении. */
   async cibaCallback(params: { channelToken: string; decision: string }): Promise<void> {
     await axios.post(
-      this.cibaCallbackUrl,
+      `${this.cibaAuthUrl}/callback`,
       { status: params.decision },
       {
         headers: {

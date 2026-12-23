@@ -8,6 +8,7 @@ import { Phone } from '../../domain/value-objects/phone.vo';
 import { EmailAlreadyExistsError } from '../../domain/errors/email-already-exists.error';
 import { PhoneAlreadyExistsError } from '../../domain/errors/phone-already-exists.error';
 import { UserNotFoundError } from '../../domain/errors/user-not-found.error';
+import { Prisma } from '../../../../generated/prisma/client';
 import { UserMapper } from './user.mapper';
 import { mapPrismaError } from './prisma-error.helper';
 
@@ -124,8 +125,7 @@ export class UserContactsAdapter implements UserContacts {
     if (params.channel === 'email') user.verifyEmail();
     else user.verifyPhone();
 
-    const data = UserMapper.toPersistence(user);
-    await this.prisma.user.update({ where: { id: data.id }, data });
+    await this.updateUserRow(this.prisma, user);
 
     const events = user.pullDomainEvents();
     if (events.length > 0) await this.eventBus.publishAll(events);
@@ -163,8 +163,7 @@ export class UserContactsAdapter implements UserContacts {
           phone: phone ?? undefined,
         });
 
-        const data = UserMapper.toPersistence(entity);
-        await tx.user.update({ where: { id: data.id }, data });
+        await this.updateUserRow(tx, entity);
 
         return entity;
       });
@@ -177,5 +176,14 @@ export class UserContactsAdapter implements UserContacts {
     if (events.length > 0) await this.eventBus.publishAll(events);
 
     return toSnapshot(user);
+  }
+
+  /** Единая запись доменной сущности в `user.users` (и в транзакции, и вне неё). */
+  private async updateUserRow(
+    client: PrismaService | Prisma.TransactionClient,
+    user: User,
+  ): Promise<void> {
+    const data = UserMapper.toPersistence(user);
+    await client.user.update({ where: { id: data.id }, data });
   }
 }

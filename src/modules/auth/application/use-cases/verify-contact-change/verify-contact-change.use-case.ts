@@ -1,5 +1,6 @@
-import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { UseCase } from '@shared/application/use-case.interface';
+import { ServiceUnavailableError } from '@shared/domain/errors/service-unavailable.error';
 import { OTP_CHALLENGES, OtpChallenges } from '@shared/application/otp-challenges.interface';
 import {
   USER_CONTACTS,
@@ -83,7 +84,7 @@ export class VerifyContactChangeUseCase implements UseCase<
       this.logger.error(
         `contact_change_failed (terminal) kc=${kcShort}... reason=${record.failureReason ?? 'n/a'}`,
       );
-      throw new ServiceUnavailableException('Contact change is in a failed state');
+      throw new ServiceUnavailableError('Contact change is in a failed state');
     }
 
     // 1. Шаг 1 мастера — текущий контакт (ADR-0017 ред. 5, контракт v1.10).
@@ -145,7 +146,7 @@ export class VerifyContactChangeUseCase implements UseCase<
           `channel=${record.channel} want=${this.mask(record.channel, record.target)} ` +
           `actual=${this.mask(record.channel, this.currentTarget(before, record.channel))}`,
       );
-      throw new ServiceUnavailableException('Contact change failed and could not be rolled back');
+      throw new ServiceUnavailableError('Contact change failed and could not be rolled back');
     }
 
     // 5. Успех: смена применена; повтор `verify` идемпотентен до TTL токена.

@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { CONTACT_DRIFT_DEFAULTS } from '@config/defaults';
 import {
   USER_CONTACTS,
   UserContacts,
@@ -14,9 +15,6 @@ import {
 
 /** Сколько пользователей shadow забираем за одну страницу сверки. */
 const PAGE_SIZE = 100;
-
-/** Интервал по умолчанию: раз в 30 минут (переопределяется `CONTACT_DRIFT_DETECTOR_INTERVAL_SECONDS`). */
-const DEFAULT_INTERVAL_SECONDS = 1800;
 
 /** Итог одного прохода — для лога и для тестов. */
 export interface DriftScanSummary {
@@ -79,12 +77,15 @@ export class ContactDriftDetectorService implements OnModuleInit, OnModuleDestro
     @Inject(IDENTITY_ADMIN) private readonly identityAdmin: IdentityAdminPort,
     config: ConfigService,
   ) {
-    this.enabled = config.get<string>('CONTACT_DRIFT_DETECTOR_ENABLED') !== 'false';
-    this.heal = config.get<string>('CONTACT_DRIFT_HEAL_ENABLED') !== 'false';
+    this.enabled = config.get<boolean>('contactDrift.enabled') ?? CONTACT_DRIFT_DEFAULTS.enabled;
+    this.heal =
+      config.get<boolean>('contactDrift.healEnabled') ?? CONTACT_DRIFT_DEFAULTS.healEnabled;
 
-    const seconds = Number(config.get('CONTACT_DRIFT_DETECTOR_INTERVAL_SECONDS'));
+    const seconds =
+      config.get<number>('contactDrift.intervalSeconds') ?? CONTACT_DRIFT_DEFAULTS.intervalSeconds;
     this.intervalMs =
-      (Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_INTERVAL_SECONDS) * 1000;
+      (Number.isFinite(seconds) && seconds > 0 ? seconds : CONTACT_DRIFT_DEFAULTS.intervalSeconds) *
+      1000;
   }
 
   onModuleInit(): void {

@@ -48,11 +48,14 @@ function build(config: Record<string, unknown> = {}): {
   contacts: jest.Mocked<UserContacts>;
   identityAdmin: jest.Mocked<IdentityAdminPort>;
 } {
+  // Сервис читает именованный конфиг `contactDrift.*` (15.12.2026); входные env-ключи
+  // тестов сохраняем прежними и переводим здесь.
   const values: Record<string, unknown> = {
-    CONTACT_DRIFT_DETECTOR_ENABLED: 'true',
-    CONTACT_DRIFT_HEAL_ENABLED: 'true',
-    CONTACT_DRIFT_DETECTOR_INTERVAL_SECONDS: '1800',
-    ...config,
+    'contactDrift.enabled': String(config.CONTACT_DRIFT_DETECTOR_ENABLED ?? 'true') !== 'false',
+    'contactDrift.healEnabled': String(config.CONTACT_DRIFT_HEAL_ENABLED ?? 'true') !== 'false',
+    'contactDrift.intervalSeconds': Number(
+      config.CONTACT_DRIFT_DETECTOR_INTERVAL_SECONDS ?? '1800',
+    ),
   };
 
   const contacts = {

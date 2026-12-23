@@ -22,6 +22,7 @@ import redisConfig from './config/redis.config';
 import keycloakConfig from './config/keycloak.config';
 import smsruConfig from './config/smsru.config';
 import dashamailConfig from './config/dashamail.config';
+import contactDriftConfig from './config/contact-drift.config';
 
 @Module({
   controllers: [AppController],
@@ -30,7 +31,15 @@ import dashamailConfig from './config/dashamail.config';
     ConfigModule.forRoot({
       isGlobal: true,
       validate,
-      load: [appConfig, databaseConfig, redisConfig, keycloakConfig, smsruConfig, dashamailConfig],
+      load: [
+        appConfig,
+        databaseConfig,
+        redisConfig,
+        keycloakConfig,
+        smsruConfig,
+        dashamailConfig,
+        contactDriftConfig,
+      ],
     }),
     AppLoggerModule,
     PrismaModule,
