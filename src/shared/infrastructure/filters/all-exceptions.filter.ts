@@ -7,6 +7,7 @@ import { ConflictError } from '@shared/domain/errors/conflict.error';
 import { RuleViolationError } from '@shared/domain/errors/rule-violation.error';
 import { UnauthorizedError } from '@shared/domain/errors/unauthorized.error';
 import { ForbiddenError } from '@shared/domain/errors/forbidden.error';
+import { ServiceUnavailableError } from '@shared/domain/errors/service-unavailable.error';
 
 interface ErrorResponseBody {
   statusCode: number;
@@ -112,6 +113,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (exception instanceof EntityNotFoundError) return HttpStatus.NOT_FOUND;
     if (exception instanceof ConflictError) return HttpStatus.CONFLICT;
     if (exception instanceof RuleViolationError) return HttpStatus.UNPROCESSABLE_ENTITY;
+    // до общего `return 422`: отказ инфраструктуры — 503, а не ошибка ввода
+    if (exception instanceof ServiceUnavailableError) return HttpStatus.SERVICE_UNAVAILABLE;
     // любая другая DomainError → 422
     return HttpStatus.UNPROCESSABLE_ENTITY;
   }
