@@ -62,6 +62,10 @@ Application runs at `http://localhost:3001/api/v1`. Swagger UI at `http://localh
 | 🔌 **API Reference** — интерактивный Swagger UI | `http://localhost:3001/api/v1/docs` (running app) |
 | 🤖 **CLAUDE.md** — контекст для AI-ассистента | [`.claude/CLAUDE.md`](./.claude/CLAUDE.md) |
 
+> **Auth-контракт и шаблон:** зеркало замороженного контракта — [`docs/auth-v1-contract.md`](./docs/auth-v1-contract.md)
+> (v1.12). Реализация шаблона покрывает контракт **кроме v1.11**: эта версия — product-specific
+> (заявки на получение ролей) и в шаблон не переносится, поэтому кодов v1.11 в реестре ошибок шаблона нет.
+
 ---
 
 ## Project structure

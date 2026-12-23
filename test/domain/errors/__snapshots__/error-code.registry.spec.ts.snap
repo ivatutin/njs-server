@@ -1,0 +1,38 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`ErrorCode registry совпадает со снапшотом (контракт auth v1.12, без v1.11 и video) 1`] = `
+{
+  "CALL_VERIFICATION_PENDING": "CallVerificationPending",
+  "CHANGE_TOKEN_EXPIRED": "ChangeTokenExpired",
+  "CONTACT_ALREADY_EXISTS": "ContactAlreadyExists",
+  "CONTACT_ALREADY_VERIFIED": "ContactAlreadyVerified",
+  "CONTACT_CHANGE_ALREADY_PENDING": "ContactChangeAlreadyPending",
+  "CONTACT_NOT_FOUND": "ContactNotFound",
+  "FORBIDDEN": "Forbidden",
+  "INVALID_CONTACTS": "InvalidContacts",
+  "INVALID_CREDENTIALS": "InvalidCredentials",
+  "INVALID_TOKEN": "InvalidToken",
+  "OLD_CONTACT_NOT_VERIFIED": "OldContactNotVerified",
+  "OTP_EXPIRED": "OtpExpired",
+  "OTP_INVALID": "OtpInvalid",
+  "OTP_RATE_LIMITED": "OtpRateLimited",
+  "OTP_TOO_MANY_ATTEMPTS": "OtpTooManyAttempts",
+  "PASSWORD_POLICY_VIOLATION": "PasswordPolicyViolation",
+  "PHONE_AUTH_DISABLED": "PhoneAuthDisabled",
+  "PHONE_NOT_REGISTERED": "PhoneNotRegistered",
+  "PROFILE_NAME_INVALID": "ProfileNameInvalid",
+  "PROVIDER_ACCOUNT_LINKED": "ProviderAccountLinked",
+  "REAUTH_TOKEN_EXPIRED": "ReauthTokenExpired",
+  "REAUTH_TOKEN_INVALID": "ReauthTokenInvalid",
+  "SERVICE_UNAVAILABLE": "Service Unavailable",
+  "SETTING_CONFLICT": "SettingConflict",
+  "SETTING_INVALID": "SettingInvalid",
+  "SOCIAL_AUTH_FAILED": "SocialAuthFailed",
+  "TERMS_NOT_ACCEPTED": "TermsNotAccepted",
+  "UNAUTHORIZED": "Unauthorized",
+  "USER_NOT_FOUND": "UserNotFound",
+  "VERIFICATION_CHANNEL_DISABLED": "VerificationChannelDisabled",
+  "VERIFICATION_TOKEN_EXPIRED": "VerificationTokenExpired",
+  "VERIFICATION_TOKEN_INVALID": "VerificationTokenInvalid",
+}
+`;

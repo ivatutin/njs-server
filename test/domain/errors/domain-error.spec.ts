@@ -49,6 +49,19 @@ const REGISTRY_CODES = [
   'Service Unavailable',
   // контракт v1.7: отказ политики имён Keycloak
   'ProfileNameInvalid',
+  // контракт v1.8: 401 без валидной аутентификации (JwtAuthGuard)
+  'Unauthorized',
+  // контракт v1.9: настройки телефонных каналов (ADR-0026)
+  'PhoneAuthDisabled',
+  'VerificationChannelDisabled',
+  'SettingInvalid',
+  'SettingConflict',
+  // контракт v1.10: мастер смены контакта (ADR-0017 ред. 5)
+  'CallVerificationPending',
+  'OldContactNotVerified',
+  // контракт v1.11 — product-specific, в шаблон не переносится (кодов в реестре нет)
+  // контракт v1.12: подтверждённый номер без аккаунта
+  'PhoneNotRegistered',
 ];
 
 /** Промежуточные базовые классы: кода контракта у них нет и быть не должно. */
@@ -141,7 +154,7 @@ describe('DomainError.code', () => {
     expect(new OtpRateLimitedError(42).details).toEqual({ retryAfter: 42 });
   });
 
-  it('pins the ErrorCode registry snapshot (contract v1.1)', () => {
+  it('pins the ErrorCode registry snapshot (contract v1.12)', () => {
     expect(Object.values(ErrorCode).sort()).toEqual([...REGISTRY_CODES].sort());
   });
 
