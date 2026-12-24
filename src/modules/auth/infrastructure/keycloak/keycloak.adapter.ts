@@ -49,7 +49,7 @@ export class KeycloakAdapter implements IdentityProviderPort {
         expiresIn: data.expires_in,
       };
     } catch (err) {
-      this.logger.debug(`signIn failed for ${email}: ${(err as Error).message}`);
+      this.logger.debug(`signIn failed: ${(err as Error).message}`);
       throw new InvalidCredentialsError();
     }
   }
